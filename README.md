@@ -3,6 +3,12 @@
 # LUXORIA™
 ### Enterprise-Grade Ultra-Luxury Mobility & Fleet Orchestration Platform
 
+[![Live App](https://img.shields.io/badge/Live_App-luxoria--iota.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://luxoria-iota.vercel.app)
+[![Live Backend](https://img.shields.io/badge/Live_Backend-luxoria--cfc8.onrender.com-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://luxoria-cfc8.onrender.com)
+[![API Health](https://img.shields.io/badge/Health_Check-Operational_200_OK-10B981?style=for-the-badge&logo=statuspal&logoColor=white)](https://luxoria-cfc8.onrender.com/health)
+
+<br />
+
 [![Build Status](https://img.shields.io/badge/Build-Passing-10B981?style=for-the-badge&logo=github-actions&logoColor=white)](https://github.com/Aaryan-9784/Luxoria)
 [![Security Hardened](https://img.shields.io/badge/Security-OWASP_Hardened-6366F1?style=for-the-badge&logo=auth0&logoColor=white)](#-security-architecture--compliance)
 [![React 19](https://img.shields.io/badge/Frontend-React_19_+_Vite_6-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
@@ -19,11 +25,21 @@
 
 **A mission-critical B2C & B2B luxury mobility ecosystem designed for elite concierge services, high-end fleet concessionaires, and ultra-high-net-worth clientele.**
 
-[Executive Summary](#-executive-summary) · [System Topology](#-system-topology) · [Enterprise Portals](#-enterprise-portals) · [Security & Compliance](#-security-architecture--compliance) · [API Specification](#-rest-api-specification) · [Production Runbook](#-production-deployment--runbooks)
+[🌐 Live Deployment](#-live-deployments) · [Executive Summary](#-executive-summary) · [System Topology](#-system-topology) · [Enterprise Portals](#-enterprise-portals) · [Security & Compliance](#-security-architecture--compliance) · [API Specification](#-rest-api-specification) · [Production Runbook](#-production-deployment--runbooks)
 
 ---
 
 </div>
+
+## 🌐 Live Deployments
+
+| Component | Platform | Status | Live URL |
+| :--- | :--- | :---: | :--- |
+| **Frontend Web App** | Vercel Edge Network | ![Active](https://img.shields.io/badge/Online-Ready-success?style=flat-square) | [https://luxoria-iota.vercel.app](https://luxoria-iota.vercel.app) |
+| **Backend REST API** | Render Web Services | ![Active](https://img.shields.io/badge/Online-Operational-success?style=flat-square) | [https://luxoria-cfc8.onrender.com](https://luxoria-cfc8.onrender.com) |
+| **API Health Telemetry** | Render Keep-Alive | ![Active](https://img.shields.io/badge/Status-200_OK-brightgreen?style=flat-square) | [https://luxoria-cfc8.onrender.com/health](https://luxoria-cfc8.onrender.com/health) |
+
+---
 
 ## 📋 Table of Contents
 
@@ -683,12 +699,17 @@ npm run dev
 
 ## 🚢 Production Deployment & Runbooks
 
+### 🌐 Live Production Environments
+- **Client Application**: [https://luxoria-iota.vercel.app](https://luxoria-iota.vercel.app)
+- **API Gateway (Render)**: [https://luxoria-cfc8.onrender.com](https://luxoria-cfc8.onrender.com)
+- **Health Telemetry**: [https://luxoria-cfc8.onrender.com/health](https://luxoria-cfc8.onrender.com/health)
+
 ### Frontend Deployment Pipeline (Vercel Edge Network)
 1. Link your GitHub repository directly to [Vercel](https://vercel.com).
 2. Configure **Root Directory** as `frontend`.
 3. Select **Vite** as the framework preset.
 4. Supply Production Environment Variables:
-   - `VITE_API_URL`: Your live backend API base URL (`https://api.luxoria.com/api`).
+   - `VITE_API_URL`: `https://luxoria-cfc8.onrender.com/api`
    - `VITE_RAZORPAY_KEY_ID`: Live Razorpay Key ID.
 5. Deploy. The committed [frontend/vercel.json](file:///d:/Projects/Luxoria/frontend/vercel.json) automatically enforces single-page rewrite rules for client-side routing.
 
@@ -700,7 +721,8 @@ npm run dev
    - **Build Command**: `npm install`
    - **Start Command**: `npm start` (executes `node src/server.js`)
 5. Populate all Production Secrets from `backend/.env`.
-6. Ensure the live frontend domain is appended to `CLIENT_URL` to allow CORS requests.
+6. Ensure the live frontend domain (`https://luxoria-iota.vercel.app`) is configured in `CLIENT_URL` to allow CORS requests.
+7. Set up an automated keep-alive cron job (e.g. via [cron-job.org](https://cron-job.org)) pinging `https://luxoria-cfc8.onrender.com/health` every 10 minutes to maintain 24/7 zero-latency availability.
 
 ---
 
