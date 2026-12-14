@@ -59,7 +59,7 @@ export default function ResetPasswordPage() {
         </div>
         <div className="auth-left-content">
           <Link to="/" className="auth-logo">
-            <Car className="auth-logo-icon" />
+            <img src="/luxoria-logo.png" alt="Luxoria Logo" className="auth-logo-icon rounded-full object-cover bg-black border border-[#C9A75D]/40" />
             <span className="auth-logo-text">Luxoria</span>
           </Link>
           <motion.div
@@ -88,7 +88,7 @@ export default function ResetPasswordPage() {
           transition={{ delay: 0.2, duration: 0.6, ease: EASE_LUXE }}
         >
           <Link to="/" className="auth-mobile-logo">
-            <Car className="auth-logo-icon" />
+            <img src="/luxoria-logo.png" alt="Luxoria Logo" className="auth-logo-icon rounded-full object-cover bg-black border border-[#C9A75D]/40" />
             <span className="auth-logo-text">Luxoria</span>
           </Link>
 

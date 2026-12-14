@@ -34,8 +34,8 @@ export default function Footer() {
           {/* Column 1: Brand & Newsletter (Takes 4 cols on lg) */}
           <div className="flex flex-col gap-8 lg:col-span-4 lg:pr-12">
             <Link to="/" className="flex items-center gap-3 group w-fit select-none">
-              <div className="w-12 h-12 bg-white/5 border border-white/10 rounded-full flex items-center justify-center shadow-lg group-hover:border-[#D4AF37]/50 transition-colors">
-                <Car className="w-6 h-6 text-white" />
+              <div className="w-12 h-12 bg-black border border-[#C9A75D]/40 rounded-full overflow-hidden flex items-center justify-center shadow-lg group-hover:border-[#D4AF37]/80 transition-colors">
+                <img src="/luxoria-logo.png" alt="Luxoria Logo" className="w-full h-full object-cover scale-110" />
               </div>
               <span className="text-2xl font-bold tracking-[0.2em] uppercase text-white font-serif">
                 Luxoria

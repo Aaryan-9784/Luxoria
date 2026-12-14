@@ -1,14 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Black circle — exact match of Navbar: w-12 h-12 bg-black rounded-full -->
-  <circle cx="24" cy="24" r="24" fill="#000000" />
-
-  <!-- Lucide Car icon — centered exactly like Navbar: flex items-center justify-center -->
-  <!-- Navbar renders 24x24 icon centered in 48x48 circle via flexbox -->
-  <!-- Flexbox aligns the 24x24 SVG viewBox center (12,12) to circle center (24,24) -->
-  <svg x="10" y="10" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/>
-    <circle cx="7" cy="17" r="2"/>
-    <path d="M9 17h6"/>
-    <circle cx="17" cy="17" r="2"/>
-  </svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCE79C" />
+      <stop offset="50%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#A8843A" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#000000" />
+  <!-- Crown -->
+  <path d="M25 13l3 4 4-6 4 6 3-4-1.5 6.5h-11z" fill="url(#gold)" />
+  <!-- Gold Arch -->
+  <path d="M13 41a21 21 0 0 1 36-15" fill="none" stroke="url(#gold)" stroke-width="2.4" stroke-linecap="round" />
+  <!-- Gold L -->
+  <path d="M29 22h6l-5 15h-6z" fill="url(#gold)" />
+  <!-- Luxury Car Silhouette -->
+  <path d="M17 42c2-4 7-7 16-8 6-1 13 0 18 4 2 1.5 3 3 3 4.5H17z" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" />
+  <path d="M18 44h11l-2 3h-8z" fill="url(#gold)" />
+  <ellipse cx="33" cy="43" rx="3" ry="1.4" fill="#FCE79C" />
 </svg>
