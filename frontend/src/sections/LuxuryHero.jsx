@@ -7,49 +7,49 @@ import LuxuryImage from '@/components/ui/LuxuryImage';
 export default function LuxuryHero() {
   return (
     <section className="relative w-full h-[100vh] min-h-[820px] max-h-[1080px] flex items-center overflow-hidden pt-[110px] pb-[50px] bg-white">
-      
+
       {/* Seamless Premium Background */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#ffffff] via-[#fdfdfd] to-[#f7f7f8] z-0 pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-br from-white/90 via-transparent to-[#D4AF37]/5 z-0 pointer-events-none" />
 
       {/* FULL HERO BACKGROUND VEHICLE (Right Side) */}
       <div className="absolute top-0 right-0 w-full lg:w-[65%] h-full z-0 overflow-hidden pointer-events-none flex items-center justify-end">
-        
+
         {/* Soft Champagne Ambient Lighting */}
         <div className="absolute top-1/2 right-[10%] -translate-y-1/2 w-[55vw] h-[55vw] max-w-[850px] max-h-[850px] bg-[#D4AF37]/8 rounded-full blur-[140px] z-0 mix-blend-overlay" />
         <div className="absolute top-[35%] right-[20%] w-[35vw] h-[35vw] max-w-[550px] max-h-[550px] bg-white rounded-full blur-[100px] z-0 opacity-95" />
-        
+
         {/* Elegant Shadow beneath vehicle */}
         <div className="absolute bottom-[18%] right-[10%] w-[45vw] h-[12vw] bg-black/20 rounded-[100%] blur-[35px] z-0" />
-        
+
         {/* Vehicle Image - Increased Clarity */}
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, scale: 1.01 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 2.2, ease: "easeOut" }}
           className="relative w-full h-[110%] -right-[2%] lg:-right-[3%] flex items-center"
         >
           <LuxuryImage
-            src="https://images.unsplash.com/photo-1632245889029-e406faaa34cd?q=80&w=2070&auto=format&fit=crop" 
+            src="https://images.unsplash.com/photo-1632245889029-e406faaa34cd?q=80&w=2070&auto=format&fit=crop"
             alt="Rolls-Royce"
             className="w-full h-full object-cover object-center scale-[1.02] brightness-[1.05] contrast-[1.12]"
             priority={true}
           />
         </motion.div>
-        
+
         {/* Cinematic Blend & Overlays - Removed hard lines & center divider */}
         <div className="absolute top-[35%] right-[25%] w-[200px] h-[200px] bg-[#ffffff] rounded-full blur-[80px] mix-blend-overlay opacity-50" />
-        
+
         {/* Seamless gradient transition - completely invisible boundary */}
         <div className="absolute inset-0 bg-gradient-to-r from-[#ffffff] via-[#ffffff]/90 to-transparent w-[100%] lg:w-[50%] left-0 z-10" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#ffffff] to-transparent w-[30%] left-0 z-10" />
-        
+
         {/* Soft reflection without hard lines */}
         <div className="absolute top-0 right-[15%] w-[150px] h-full bg-white/5 backdrop-blur-[1px] transform rotate-[15deg] opacity-30 z-20 pointer-events-none mix-blend-overlay" />
       </div>
 
       <div className="container-luxe relative z-20 grid lg:grid-cols-12 gap-8 items-center h-full">
-        
+
         {/* LEFT CONTENT AREA */}
         <motion.div
           className="col-span-12 lg:col-span-7 xl:col-span-6 flex flex-col justify-center relative z-20 pt-16 lg:pt-0 lg:pr-12"
@@ -59,10 +59,10 @@ export default function LuxuryHero() {
         >
           {/* Eyebrow - Fixed spacing and alignment */}
           <div className="flex items-center gap-4 mb-5 opacity-95">
-             <div className="w-10 h-[1px] bg-gradient-to-r from-[#D4AF37] to-transparent"></div>
-             <span className="text-[10px] font-bold uppercase tracking-[0.35em] text-[#C9A227] antialiased">
-                Exclusive Automotive Collection
-             </span>
+            <div className="w-10 h-[1px] bg-gradient-to-r from-[#D4AF37] to-transparent"></div>
+            <span className="text-[10px] font-bold uppercase tracking-[0.35em] text-[#C9A227] antialiased">
+              Exclusive Automotive Collection
+            </span>
           </div>
 
           {/* Headline - Refined typography */}
@@ -90,8 +90,8 @@ export default function LuxuryHero() {
             </Link>
 
             {/* Secondary Button */}
-            <Link 
-              to="/watch" 
+            <Link
+              to="/watch"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               className="flex items-center gap-6 text-[#050505] font-semibold hover:text-[#C9A227] transition-all duration-700 group hover:-translate-y-[2px]"
             >
