@@ -7,7 +7,7 @@ const TEAM = [
   {
     name: 'Aryan Patel',
     role: 'Founder & CEO',
-    image: '/images/Asp2.jpeg'
+    image: '/images/aryan-patel.jpg'
   },
   {
     name: 'Kevin Patel',
