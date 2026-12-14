@@ -97,7 +97,7 @@ export default function AdminLoginPage() {
 
         <div className="auth-left-content">
           <Link to="/" className="auth-logo">
-            <img src="/luxoria-logo.png" alt="Luxoria Logo" className="auth-logo-icon rounded-full object-cover bg-black border border-[#C9A75D]/40" />
+            <img src="/luxoria-logo.jpg" alt="Luxoria Logo" className="auth-logo-icon rounded-xl object-cover bg-[#0F0F0F] border border-[#C9A75D]/40" />
             <span className="auth-logo-text" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.7)' }}>Luxoria</span>
           </Link>
 
@@ -129,7 +129,7 @@ export default function AdminLoginPage() {
           transition={{ delay: 0.2, duration: 0.6, ease: EASE_LUXE }}
         >
           <Link to="/" className="auth-mobile-logo">
-            <img src="/luxoria-logo.png" alt="Luxoria Logo" className="auth-logo-icon rounded-full object-cover bg-black border border-[#C9A75D]/40" />
+            <img src="/luxoria-logo.jpg" alt="Luxoria Logo" className="auth-logo-icon rounded-xl object-cover bg-[#0F0F0F] border border-[#C9A75D]/40" />
             <span className="auth-logo-text">Luxoria Admin</span>
           </Link>
 

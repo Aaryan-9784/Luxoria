@@ -81,8 +81,8 @@ export default function Navbar() {
 
           {/* ── Logo ── */}
           <Link to="/" className="flex items-center gap-3 group select-none relative hover:scale-105 transition-transform duration-300">
-            <div className="w-12 h-12 bg-black rounded-full overflow-hidden flex items-center justify-center shadow-lg border border-[#C9A75D]/40 group-hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-shadow">
-              <img src="/luxoria-logo.png" alt="Luxoria Logo" className="w-full h-full object-cover scale-110" />
+            <div className="w-12 h-12 bg-[#0F0F0F] rounded-xl overflow-hidden flex items-center justify-center shadow-lg border border-[#C9A75D]/40 group-hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-shadow">
+              <img src="/luxoria-logo.jpg" alt="Luxoria Logo" className="w-full h-full object-cover" />
             </div>
             <div className="flex flex-col items-start">
               <span className="text-[22px] font-bold tracking-[0.12em] uppercase text-primary font-serif leading-none">

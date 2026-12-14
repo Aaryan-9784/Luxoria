@@ -1,20 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FCE79C" />
-      <stop offset="50%" stop-color="#D4AF37" />
-      <stop offset="100%" stop-color="#A8843A" />
-    </linearGradient>
+    <clipPath id="rounded">
+      <rect width="64" height="64" rx="14" />
+    </clipPath>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#000000" />
-  <!-- Crown -->
-  <path d="M25 13l3 4 4-6 4 6 3-4-1.5 6.5h-11z" fill="url(#gold)" />
-  <!-- Gold Arch -->
-  <path d="M13 41a21 21 0 0 1 36-15" fill="none" stroke="url(#gold)" stroke-width="2.4" stroke-linecap="round" />
-  <!-- Gold L -->
-  <path d="M29 22h6l-5 15h-6z" fill="url(#gold)" />
-  <!-- Luxury Car Silhouette -->
-  <path d="M17 42c2-4 7-7 16-8 6-1 13 0 18 4 2 1.5 3 3 3 4.5H17z" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" />
-  <path d="M18 44h11l-2 3h-8z" fill="url(#gold)" />
-  <ellipse cx="33" cy="43" rx="3" ry="1.4" fill="#FCE79C" />
+  <image href="/luxoria-logo.jpg" width="64" height="64" clip-path="url(#rounded)" preserveAspectRatio="xMidYMid slice" />
 </svg>
