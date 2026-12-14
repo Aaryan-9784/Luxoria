@@ -295,3 +295,45 @@ export const updateConciergeStatus = asyncHandler(async (req, res) => {
 
   ApiResponse.success(res, { request }, `Request status updated to ${status}`);
 });
+
+/**
+ * @desc    Verify or reject user KYC
+ * @route   PUT /api/admin/users/:id/kyc
+ * @access  Admin
+ */
+export const verifyUserKyc = asyncHandler(async (req, res) => {
+  const { status, rejectionReason } = req.body;
+
+  if (!['verified', 'rejected'].includes(status)) {
+    throw ApiError.badRequest('KYC status must be "verified" or "rejected"');
+  }
+
+  const updateData = {
+    'kyc.status': status,
+    'kyc.rejectionReason': status === 'rejected' ? (rejectionReason || 'Documents could not be verified') : '',
+    'kyc.verifiedAt': status === 'verified' ? new Date() : null,
+  };
+
+  const user = await User.findByIdAndUpdate(
+    req.params.id,
+    { $set: updateData },
+    { new: true }
+  );
+
+  if (!user) {
+    throw ApiError.notFound('User not found');
+  }
+
+  const kycNotif = await Notification.create({
+    recipient: user._id,
+    type: 'approval',
+    title: status === 'verified' ? 'KYC Verified' : 'KYC Rejected',
+    message:
+      status === 'verified'
+        ? 'Your Driving License KYC has been verified. You are cleared for self-drive bookings.'
+        : `Your KYC was rejected: ${updateData['kyc.rejectionReason']}`,
+  });
+  emitNotification(user._id, kycNotif);
+
+  ApiResponse.success(res, { user }, `User KYC ${status}`);
+});

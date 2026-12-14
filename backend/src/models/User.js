@@ -73,6 +73,23 @@ const userSchema = new mongoose.Schema(
       zip: String,
       country: String,
     },
+    gstin: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    kyc: {
+      drivingLicenseNumber: { type: String, trim: true, uppercase: true },
+      dlExpiry: Date,
+      idProofMasked: { type: String, trim: true },
+      status: {
+        type: String,
+        enum: ['unsubmitted', 'pending', 'verified', 'rejected'],
+        default: 'unsubmitted',
+      },
+      rejectionReason: String,
+      verifiedAt: Date,
+    },
     passwordResetToken: String,
     passwordResetExpires: Date,
     loginOtp: {

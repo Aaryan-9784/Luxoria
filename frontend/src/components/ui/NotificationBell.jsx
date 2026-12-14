@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchNotifications, markAsRead, markAllAsRead, deleteNotification } from '@/redux/slices/notificationSlice';
+import { fetchNotifications, addNotification, markAsRead, markAllAsRead, deleteNotification } from '@/redux/slices/notificationSlice';
+import api from '@/services/api';
 import { Bell, Check, Info, AlertTriangle, ShieldCheck, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -8,7 +9,7 @@ import { Link } from 'react-router-dom';
 export default function NotificationBell() {
   const dispatch = useDispatch();
   const { notifications, unreadCount } = useSelector(state => state.notifications);
-  const { user } = useSelector(state => state.auth);
+  const { user, accessToken } = useSelector(state => state.auth);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -19,10 +20,29 @@ export default function NotificationBell() {
   };
 
   useEffect(() => {
-    if (user) {
-      dispatch(fetchNotifications());
-    }
-  }, [dispatch, user]);
+    if (!user) return;
+    dispatch(fetchNotifications());
+
+    if (!accessToken || typeof EventSource === 'undefined') return;
+    const base = (api.defaults.baseURL || '/api').replace(/\/+$/, '');
+    const streamUrl = `${base}/notifications/stream?token=${encodeURIComponent(accessToken)}`;
+    const es = new EventSource(streamUrl, { withCredentials: true });
+
+    es.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload?.type === 'notification' && payload.notification) {
+          dispatch(addNotification(payload.notification));
+        }
+      } catch {
+        // Ignore keep-alive or non-JSON frames
+      }
+    };
+
+    return () => {
+      es.close();
+    };
+  }, [dispatch, user, accessToken]);
 
   // Click outside or Escape to close
   useEffect(() => {

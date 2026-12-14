@@ -38,6 +38,14 @@ export const BOOKING_STATUS = {
   CANCELLED: 'cancelled',
 };
 
+export const TRIP_TYPES = ['self_drive', 'chauffeur', 'airport_transfer', 'outstation', 'one_way'];
+
+export const DELIVERY_MODES = ['hub_pickup', 'doorstep', 'airport'];
+
+export const KM_PACKAGES = ['limited', 'unlimited'];
+
+export const KYC_STATUS = ['unsubmitted', 'pending', 'verified', 'rejected'];
+
 export const PAYMENT_STATUS = {
   CREATED: 'created',
   AUTHORIZED: 'authorized',

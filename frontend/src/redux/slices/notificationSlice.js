@@ -64,8 +64,12 @@ export const notificationSlice = createSlice({
   reducers: {
     // For handling real-time socket events in the future
     addNotification: (state, action) => {
-      state.notifications.unshift(action.payload);
-      state.unreadCount += 1;
+      if (!action.payload) return;
+      const exists = action.payload._id && state.notifications.some(n => n._id === action.payload._id);
+      if (!exists) {
+        state.notifications.unshift(action.payload);
+        state.unreadCount += 1;
+      }
     }
   },
   extraReducers: (builder) => {

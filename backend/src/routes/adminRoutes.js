@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  getUsers, updateUserStatus, getVendors, approveVendor,
+  getUsers, updateUserStatus, verifyUserKyc, getVendors, approveVendor,
   getAllVehicles, approveVehicle, deleteAdminVehicle, getAllBookings, getAnalytics,
   getConciergeRequests, updateConciergeStatus
 } from '../controllers/adminController.js';
@@ -12,6 +12,7 @@ router.use(protect, authorize('admin'));
 
 router.get('/users', getUsers);
 router.put('/users/:id/status', updateUserStatus);
+router.put('/users/:id/kyc', verifyUserKyc);
 router.get('/vendors', getVendors);
 router.put('/vendors/:id/approve', approveVendor);
 router.get('/vehicles', getAllVehicles);

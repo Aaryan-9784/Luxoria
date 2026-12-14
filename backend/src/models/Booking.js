@@ -33,13 +33,74 @@ const bookingSchema = new mongoose.Schema(
       type: Date,
       required: [true, 'End date is required'],
     },
+    pickupDateTime: {
+      type: Date,
+    },
+    dropoffDateTime: {
+      type: Date,
+    },
     totalDays: {
       type: Number,
       min: [1, 'Minimum booking is 1 day'],
     },
+    totalHours: {
+      type: Number,
+      min: [1, 'Minimum hourly booking is 1 hour'],
+    },
+    tripType: {
+      type: String,
+      enum: ['self_drive', 'chauffeur', 'airport_transfer', 'outstation', 'one_way'],
+      default: 'self_drive',
+    },
+    deliveryMode: {
+      type: String,
+      enum: ['hub_pickup', 'doorstep', 'airport'],
+      default: 'hub_pickup',
+    },
+    kmPackage: {
+      type: String,
+      enum: ['limited', 'unlimited'],
+      default: 'limited',
+    },
     totalAmount: {
       type: Number,
       min: [0, 'Amount cannot be negative'],
+    },
+    fareBreakdown: {
+      baseFare: { type: Number, default: 0 },
+      chauffeurFee: { type: Number, default: 0 },
+      deliveryFee: { type: Number, default: 0 },
+      discount: { type: Number, default: 0 },
+      gstRate: { type: Number, default: 0 },
+      gstAmount: { type: Number, default: 0 },
+      securityDeposit: { type: Number, default: 0 },
+      grandTotal: { type: Number, default: 0 },
+    },
+    assignedDriver: {
+      name: { type: String, trim: true },
+      phone: { type: String, trim: true },
+      licenseNumber: { type: String, trim: true },
+      assignedAt: Date,
+    },
+    inspection: {
+      startOdometer: Number,
+      endOdometer: Number,
+      extraKmCharge: { type: Number, default: 0 },
+      lateFee: { type: Number, default: 0 },
+      damageDeduction: { type: Number, default: 0 },
+      handoverPhotos: [String],
+      returnPhotos: [String],
+    },
+    refund: {
+      status: {
+        type: String,
+        enum: ['none', 'pending', 'processed', 'partial', 'non_refundable'],
+        default: 'none',
+      },
+      percentage: { type: Number, default: 0 },
+      amount: { type: Number, default: 0 },
+      policyApplied: String,
+      processedAt: Date,
     },
     status: {
       type: String,

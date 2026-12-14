@@ -8,12 +8,20 @@ const initialState = {
   error: null,
 };
 
+const getIdempotencyKey = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
 // Step 1: Create a pending booking
 export const createBooking = createAsyncThunk(
   'booking/create',
   async (bookingData, { rejectWithValue }) => {
     try {
-      const response = await api.post('/bookings', bookingData);
+      const idempotencyKey = bookingData?.idempotencyKey || getIdempotencyKey();
+      const response = await api.post('/bookings', bookingData, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
       return response.data.data.booking;
     } catch (error) {
       return rejectWithValue(error.response?.data?.error?.message || 'Failed to create booking. Dates may be unavailable.');
@@ -26,7 +34,11 @@ export const createPaymentOrder = createAsyncThunk(
   'booking/createOrder',
   async (bookingId, { rejectWithValue }) => {
     try {
-      const response = await api.post('/payments/create-order', { bookingId });
+      const response = await api.post(
+        '/payments/create-order',
+        { bookingId },
+        { headers: { 'Idempotency-Key': `order-${bookingId}-${getIdempotencyKey()}` } }
+      );
       return response.data.data;
     } catch (error) {
       return rejectWithValue(error.response?.data?.error?.message || 'Failed to initialize payment.');

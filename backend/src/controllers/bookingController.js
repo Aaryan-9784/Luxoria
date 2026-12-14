@@ -7,6 +7,7 @@ import ApiResponse from '../utils/ApiResponse.js';
 import ApiFeatures from '../utils/apiFeatures.js';
 import asyncHandler from '../middleware/asyncHandler.js';
 import { processOrQueueRefund } from '../services/refundService.js';
+import { calculateBookingFare } from '../services/pricingService.js';
 import emailService from '../services/emailService.js';
 import { runInTransaction } from '../utils/transaction.js';
 import { emitNotification } from '../utils/eventBus.js';
@@ -26,7 +27,19 @@ const BOOKING_TRANSITIONS = {
  * @access  User
  */
 export const createBooking = asyncHandler(async (req, res) => {
-  const { vehicleId, startDate, endDate, pickupLocation, dropoffLocation, notes } = req.body;
+  const {
+    vehicleId,
+    startDate,
+    endDate,
+    pickupDateTime,
+    dropoffDateTime,
+    tripType = 'self_drive',
+    deliveryMode = 'hub_pickup',
+    kmPackage = 'limited',
+    pickupLocation,
+    dropoffLocation,
+    notes,
+  } = req.body;
 
   // Only check isActive + approved — NOT availability field,
   // because availability: 'booked' would block ALL dates even when
@@ -46,8 +59,15 @@ export const createBooking = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Vehicle is currently under maintenance');
   }
 
-  const start = new Date(startDate);
-  const end = new Date(endDate);
+  if (tripType === 'self_drive' && vehicle.supportsSelfDrive === false) {
+    throw ApiError.badRequest('This vehicle is only available with a chauffeur');
+  }
+  if (tripType !== 'self_drive' && vehicle.supportsChauffeur === false) {
+    throw ApiError.badRequest('Chauffeur service is not available for this vehicle');
+  }
+
+  const start = new Date(pickupDateTime || startDate);
+  const end = new Date(dropoffDateTime || endDate);
   if (isNaN(start.getTime()) || isNaN(end.getTime())) {
     throw ApiError.badRequest('Invalid start or end date');
   }
@@ -63,21 +83,43 @@ export const createBooking = asyncHandler(async (req, res) => {
 
   // Normalize start and end to UTC midnight (00:00:00.000Z) so dates represent pure calendar days
   // without spilling into subsequent calendar days in positive UTC timezones (e.g. IST +05:30)
-  const startOfDay = new Date(startDate);
+  const startOfDay = new Date(start);
   startOfDay.setUTCHours(0, 0, 0, 0);
-  const endOfDay = new Date(endDate);
+  const endOfDay = new Date(end);
   endOfDay.setUTCHours(0, 0, 0, 0);
 
-  // For overlap query: vehicle is blocked through the end of the drop-off day
-  const queryEndOfDay = new Date(endDate);
-  queryEndOfDay.setUTCHours(23, 59, 59, 999);
+  // Turnaround buffer (default 2 hours) for cleaning/inspection between bookings
+  const bufferMs = (vehicle.turnaroundBufferHours ?? 2) * 60 * 60 * 1000;
+  const isHourly = Boolean(pickupDateTime && dropoffDateTime) && end.getTime() - start.getTime() < 24 * 60 * 60 * 1000;
+  const totalHours = isHourly
+    ? Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60)))
+    : null;
+
+  const queryStart = pickupDateTime ? new Date(start.getTime() - bufferMs) : startOfDay;
+  const queryEndOfDay = dropoffDateTime
+    ? new Date(end.getTime() + bufferMs)
+    : (() => {
+        const d = new Date(end);
+        d.setUTCHours(23, 59, 59, 999);
+        return d;
+      })();
 
   // Date-level overlap check + booking creation inside an atomic transaction
   const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
   const diffTime = Math.abs(endOfDay.getTime() - startOfDay.getTime());
   // Inclusive calendar days: same-day = 1 day, 1 calendar day apart = 2 days
   const totalDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1);
-  const totalAmount = totalDays * vehicle.pricePerDay;
+
+  const fareBreakdown = calculateBookingFare({
+    vehicle,
+    totalDays,
+    totalHours,
+    isHourly,
+    tripType,
+    deliveryMode,
+    kmPackage,
+  });
+  const totalAmount = fareBreakdown.grandTotal;
 
   const booking = await runInTransaction(async (session) => {
     const overlapQuery = Booking.findOne({
@@ -88,13 +130,13 @@ export const createBooking = asyncHandler(async (req, res) => {
         { status: 'pending', createdAt: { $gte: fifteenMinutesAgo } },
       ],
       startDate: { $lte: queryEndOfDay },
-      endDate: { $gte: startOfDay },
+      endDate: { $gte: queryStart },
     });
     if (session) overlapQuery.session(session);
 
     const overlap = await overlapQuery;
     if (overlap) {
-      throw ApiError.conflict('Vehicle is already booked for the selected dates');
+      throw ApiError.conflict('Vehicle is already booked for the selected dates or turnaround buffer');
     }
 
     const createOpts = session ? { session } : {};
@@ -106,8 +148,15 @@ export const createBooking = asyncHandler(async (req, res) => {
           vendor: vehicle.vendor,
           startDate: startOfDay,
           endDate: endOfDay,
+          pickupDateTime: pickupDateTime ? start : undefined,
+          dropoffDateTime: dropoffDateTime ? end : undefined,
           totalDays,
+          totalHours: totalHours || undefined,
+          tripType,
+          deliveryMode,
+          kmPackage,
           totalAmount,
+          fareBreakdown,
           pickupLocation: pickupLocation || vehicle.location?.city || 'Mumbai',
           dropoffLocation: dropoffLocation || pickupLocation || vehicle.location?.city || 'Mumbai',
           notes: notes || '',
@@ -324,8 +373,12 @@ export const cancelBooking = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Booking not found');
   }
 
-  if (booking.user.toString() !== req.user._id.toString()) {
-    throw ApiError.forbidden('You can only cancel your own bookings');
+  const isOwner = booking.user.toString() === req.user._id.toString();
+  const isVendor = booking.vendor.toString() === req.user._id.toString();
+  const isAdmin = req.user.role === 'admin';
+
+  if (!isOwner && !isVendor && !isAdmin) {
+    throw ApiError.forbidden('You are not authorized to cancel this booking');
   }
 
   if (['completed', 'cancelled'].includes(booking.status)) {
@@ -334,10 +387,11 @@ export const cancelBooking = asyncHandler(async (req, res) => {
 
   const previousStatus = booking.status;
   booking.status = 'cancelled';
-  booking.cancellationReason = req.body.cancellationReason || 'Cancelled by user';
+  booking.cancellationReason =
+    req.body.cancellationReason || (isOwner ? 'Cancelled by customer' : `Cancelled by ${req.user.role}`);
   await booking.save();
 
-  // Process tiered refund if booking was previously confirmed or active
+  // Process real-world tiered refund if booking was previously confirmed or active
   let refundResult = null;
   if (['confirmed', 'active'].includes(previousStatus)) {
     const payment = await Payment.findOne({
@@ -346,19 +400,25 @@ export const cancelBooking = asyncHandler(async (req, res) => {
     });
 
     if (payment) {
-      refundResult = await processOrQueueRefund(booking, payment);
+      refundResult = await processOrQueueRefund(booking, payment, {
+        cancelledByRole: isOwner ? 'user' : req.user.role,
+        previousStatus,
+      });
     }
   }
 
-  // Notify vendor
+  // Notify the counterparty
+  const notifyRecipient = isOwner ? booking.vendor : booking.user;
   const cancelNotif = await Notification.create({
-    recipient: booking.vendor,
+    recipient: notifyRecipient,
     type: 'booking',
     title: 'Booking Cancelled',
-    message: `Booking ${booking.bookingId} has been cancelled`,
-    data: { bookingId: booking._id },
+    message: isOwner
+      ? `Booking ${booking.bookingId} was cancelled by the customer`
+      : `Booking ${booking.bookingId} was cancelled by the operator (100% refund initiated if paid)`,
+    data: { bookingId: booking._id, refund: refundResult },
   });
-  emitNotification(booking.vendor, cancelNotif);
+  emitNotification(notifyRecipient, cancelNotif);
   cache.invalidatePrefix('admin:analytics:');
 
   // Re-populate references so frontend state does not lose vehicle/user details
@@ -369,4 +429,86 @@ export const cancelBooking = asyncHandler(async (req, res) => {
   ]);
 
   ApiResponse.success(res, { booking, refund: refundResult }, 'Booking cancelled successfully');
+});
+
+/**
+ * @desc    Assign chauffeur/driver to a booking
+ * @route   PUT /api/bookings/:id/driver
+ * @access  Vendor/Admin
+ */
+export const assignDriver = asyncHandler(async (req, res) => {
+  const { name, phone, licenseNumber } = req.body;
+  const booking = await Booking.findById(req.params.id);
+
+  if (!booking) {
+    throw ApiError.notFound('Booking not found');
+  }
+  if (req.user.role !== 'admin' && booking.vendor.toString() !== req.user._id.toString()) {
+    throw ApiError.forbidden('You are not authorized to assign a driver to this booking');
+  }
+  if (['cancelled', 'completed'].includes(booking.status)) {
+    throw ApiError.badRequest(`Cannot assign driver to a ${booking.status} booking`);
+  }
+
+  booking.assignedDriver = {
+    name,
+    phone,
+    licenseNumber,
+    assignedAt: new Date(),
+  };
+  await booking.save();
+
+  const driverNotif = await Notification.create({
+    recipient: booking.user,
+    type: 'booking',
+    title: 'Chauffeur Assigned',
+    message: `Chauffeur ${name} (${phone}) has been assigned for booking ${booking.bookingId}`,
+    data: { bookingId: booking._id, assignedDriver: booking.assignedDriver },
+  });
+  emitNotification(booking.user, driverNotif);
+
+  ApiResponse.success(res, { booking }, 'Driver assigned successfully');
+});
+
+/**
+ * @desc    Record pickup/return inspection (odometer, extra-km, late fees, photos)
+ * @route   PUT /api/bookings/:id/inspection
+ * @access  Vendor/Admin
+ */
+export const recordInspection = asyncHandler(async (req, res) => {
+  const { startOdometer, endOdometer, lateFee = 0, damageDeduction = 0, handoverPhotos, returnPhotos } = req.body;
+  const booking = await Booking.findById(req.params.id).populate('vehicle', 'includedKmPerDay extraKmRate');
+
+  if (!booking) {
+    throw ApiError.notFound('Booking not found');
+  }
+  if (req.user.role !== 'admin' && booking.vendor.toString() !== req.user._id.toString()) {
+    throw ApiError.forbidden('You are not authorized to update inspection for this booking');
+  }
+
+  const inspection = booking.inspection || {};
+  if (startOdometer !== undefined) inspection.startOdometer = startOdometer;
+  if (endOdometer !== undefined) inspection.endOdometer = endOdometer;
+  if (handoverPhotos) inspection.handoverPhotos = handoverPhotos;
+  if (returnPhotos) inspection.returnPhotos = returnPhotos;
+  inspection.lateFee = Number(lateFee || 0);
+  inspection.damageDeduction = Number(damageDeduction || 0);
+
+  // Compute extra-km charge for limited km packages
+  if (
+    inspection.startOdometer !== undefined &&
+    inspection.endOdometer !== undefined &&
+    booking.kmPackage !== 'unlimited' &&
+    booking.vehicle
+  ) {
+    const drivenKm = Math.max(0, inspection.endOdometer - inspection.startOdometer);
+    const allowedKm = (booking.vehicle.includedKmPerDay || 250) * (booking.totalDays || 1);
+    const extraKm = Math.max(0, drivenKm - allowedKm);
+    inspection.extraKmCharge = extraKm * (booking.vehicle.extraKmRate || 0);
+  }
+
+  booking.inspection = inspection;
+  await booking.save();
+
+  ApiResponse.success(res, { booking }, 'Inspection details recorded successfully');
 });

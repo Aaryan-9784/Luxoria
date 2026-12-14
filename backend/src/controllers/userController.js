@@ -128,3 +128,32 @@ export const changePassword = asyncHandler(async (req, res) => {
 
   ApiResponse.success(res, null, 'Password changed successfully. Please login again.');
 });
+
+/**
+ * @desc    Submit customer KYC (Driving License & ID proof)
+ * @route   PUT /api/users/me/kyc
+ * @access  Protected
+ */
+export const submitKyc = asyncHandler(async (req, res) => {
+  const { drivingLicenseNumber, dlExpiry, idProofMasked, gstin } = req.body;
+
+  const updateFields = {
+    'kyc.drivingLicenseNumber': drivingLicenseNumber,
+    'kyc.dlExpiry': dlExpiry,
+    'kyc.idProofMasked': idProofMasked || '',
+    'kyc.status': 'pending',
+    'kyc.rejectionReason': '',
+  };
+
+  if (gstin !== undefined) {
+    updateFields.gstin = gstin;
+  }
+
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    { $set: updateFields },
+    { new: true, runValidators: true }
+  );
+
+  ApiResponse.success(res, { user }, 'KYC details submitted for verification');
+});

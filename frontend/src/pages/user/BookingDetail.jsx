@@ -361,8 +361,34 @@ export default function BookingDetail() {
               </div>
               <div className="flex justify-between items-center text-[13px]">
                 <span className="text-[#666666]">Duration</span>
-                <span className="font-bold text-[#0F0F0F]">{booking.totalDays} day{booking.totalDays !== 1 ? 's' : ''}</span>
+                <span className="font-bold text-[#0F0F0F]">
+                  {booking.totalHours ? `${booking.totalHours} hr${booking.totalHours !== 1 ? 's' : ''}` : `${booking.totalDays} day${booking.totalDays !== 1 ? 's' : ''}`}
+                </span>
               </div>
+              {booking.fareBreakdown?.discount > 0 && (
+                <div className="flex justify-between items-center text-[13px]">
+                  <span className="text-[#16A34A]">Multi-day Discount</span>
+                  <span className="font-bold text-[#16A34A]">-${booking.fareBreakdown.discount.toLocaleString('en-US')}</span>
+                </div>
+              )}
+              {booking.fareBreakdown?.chauffeurFee > 0 && (
+                <div className="flex justify-between items-center text-[13px]">
+                  <span className="text-[#666666]">Chauffeur Fee</span>
+                  <span className="font-bold text-[#0F0F0F]">${booking.fareBreakdown.chauffeurFee.toLocaleString('en-US')}</span>
+                </div>
+              )}
+              {booking.fareBreakdown?.gstAmount > 0 && (
+                <div className="flex justify-between items-center text-[13px]">
+                  <span className="text-[#666666]">GST</span>
+                  <span className="font-bold text-[#0F0F0F]">${booking.fareBreakdown.gstAmount.toLocaleString('en-US')}</span>
+                </div>
+              )}
+              {booking.fareBreakdown?.securityDeposit > 0 && (
+                <div className="flex justify-between items-center text-[13px]">
+                  <span className="text-[#666666]">Refundable Deposit</span>
+                  <span className="font-bold text-[#0F0F0F]">${booking.fareBreakdown.securityDeposit.toLocaleString('en-US')}</span>
+                </div>
+              )}
               <div className="h-px w-full bg-[#ECECEC] my-1" />
               <div className="flex justify-between items-center">
                 <span className="text-[13px] font-bold text-[#0F0F0F]">Total</span>
@@ -370,6 +396,41 @@ export default function BookingDetail() {
               </div>
             </div>
           </div>
+
+          {/* Refund Status Card */}
+          {booking.refund && booking.refund.status && booking.refund.status !== 'none' && (
+            <div className="bg-white border border-[#ECECEC] rounded-2xl p-5 shadow-sm">
+              <h3 className="text-[12px] font-bold uppercase tracking-wider text-[#666666] mb-3">Refund Status</h3>
+              <div className="space-y-1.5 text-[13px]">
+                <div className="flex justify-between">
+                  <span className="text-[#666666]">Status</span>
+                  <span className="font-bold uppercase text-[#0F0F0F]">{booking.refund.status}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#666666]">Rental Refund</span>
+                  <span className="font-bold text-[#0F0F0F]">{booking.refund.percentage}%</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#666666]">Refund Amount</span>
+                  <span className="font-bold text-[#16A34A]">₹{booking.refund.amount?.toLocaleString('en-IN') || 0}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Assigned Chauffeur Card */}
+          {booking.assignedDriver?.name && (
+            <div className="bg-white border border-[#ECECEC] rounded-2xl p-5 shadow-sm">
+              <h3 className="text-[12px] font-bold uppercase tracking-wider text-[#666666] mb-3">Assigned Chauffeur</h3>
+              <p className="text-[13px] font-bold text-[#0F0F0F]">{booking.assignedDriver.name}</p>
+              {booking.assignedDriver.phone && (
+                <p className="text-[12px] text-[#666666] mt-1">{booking.assignedDriver.phone}</p>
+              )}
+              {booking.assignedDriver.licenseNumber && (
+                <p className="text-[11px] text-[#999999] mt-0.5">DL: {booking.assignedDriver.licenseNumber}</p>
+              )}
+            </div>
+          )}
 
           {/* Vendor Info */}
           {booking.vendor && (

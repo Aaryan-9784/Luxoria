@@ -12,8 +12,9 @@ export default function UserProfile() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Derive active section from URL hash: #security → 'security', else 'profile'
-  const sectionFromHash = location.hash === '#security' ? 'security' : 'profile';
+  // Derive active section from URL hash: #security → 'security', #kyc → 'kyc', else 'profile'
+  const sectionFromHash =
+    location.hash === '#security' ? 'security' : location.hash === '#kyc' ? 'kyc' : 'profile';
   const [activeSection, setActiveSection] = useState(sectionFromHash);
 
   // Keep activeSection in sync if user manually edits the URL hash
@@ -22,7 +23,7 @@ export default function UserProfile() {
   }, [sectionFromHash]);
 
   const handleSectionChange = (section) => {
-    navigate(section === 'security' ? '#security' : '#profile', { replace: true });
+    navigate(`#${section}`, { replace: true });
     setActiveSection(section);
   };
 
@@ -47,6 +48,24 @@ export default function UserProfile() {
     currentPassword: '',
     newPassword: '',
   });
+
+  const [kycData, setKycData] = useState({
+    drivingLicenseNumber: user?.kyc?.drivingLicenseNumber || '',
+    dlExpiry: user?.kyc?.dlExpiry ? new Date(user.kyc.dlExpiry).toISOString().slice(0, 10) : '',
+    idProofMasked: user?.kyc?.idProofMasked || '',
+    gstin: user?.gstin || '',
+  });
+
+  useEffect(() => {
+    if (user) {
+      setKycData({
+        drivingLicenseNumber: user.kyc?.drivingLicenseNumber || '',
+        dlExpiry: user.kyc?.dlExpiry ? new Date(user.kyc.dlExpiry).toISOString().slice(0, 10) : '',
+        idProofMasked: user.kyc?.idProofMasked || '',
+        gstin: user.gstin || '',
+      });
+    }
+  }, [user]);
 
   const [showPasswords, setShowPasswords] = useState({
     currentPassword: false,
@@ -415,6 +434,15 @@ export default function UserProfile() {
               <motion.div layoutId="activeTab" className="absolute bottom-0 left-0 w-full h-[2px] bg-[#0F0F0F]" />
             )}
           </button>
+          <button
+            onClick={() => handleSectionChange('kyc')}
+            className={`pb-4 text-[12px] uppercase tracking-widest font-bold transition-all relative ${activeSection === 'kyc' ? 'text-[#0F0F0F]' : 'text-[#999999] hover:text-[#666666]'}`}
+          >
+            Driving License & KYC
+            {activeSection === 'kyc' && (
+              <motion.div layoutId="activeTab" className="absolute bottom-0 left-0 w-full h-[2px] bg-[#0F0F0F]" />
+            )}
+          </button>
         </div>
 
         {/* Main Forms Section - Center Constrained */}
@@ -547,6 +575,95 @@ export default function UserProfile() {
                   </button>
                 </div>
 
+              </motion.form>
+            )}
+
+            {activeSection === 'kyc' && (
+              <motion.form
+                key="kyc"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setLoading(true);
+                  setErrorMsg('');
+                  setSuccessMsg('');
+                  try {
+                    const res = await api.put('/users/me/kyc', kycData);
+                    dispatch(updateUser(res.data.data));
+                    setSuccessMsg('KYC details submitted for verification.');
+                  } catch (err) {
+                    setErrorMsg(err.response?.data?.error?.message || 'Failed to submit KYC details.');
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                className="space-y-8"
+              >
+                <div className="p-4 border border-[#ECECEC] bg-[#FDFBF7] flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-widest font-bold text-[#666666]">Verification Status</p>
+                    <p className="text-[13px] font-bold text-[#0F0F0F] mt-1 uppercase">{user?.kyc?.status || 'unsubmitted'}</p>
+                  </div>
+                  <ShieldCheck className="w-6 h-6 text-[#C9A75D]" />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.2em] font-bold text-[#666666] mb-2">Driving License Number</label>
+                    <input
+                      type="text"
+                      required
+                      value={kycData.drivingLicenseNumber}
+                      onChange={(e) => setKycData({ ...kycData, drivingLicenseNumber: e.target.value })}
+                      placeholder="MH01 20200012345"
+                      className="w-full px-4 py-3 border border-[#ECECEC] text-[13px] text-[#0F0F0F] focus:outline-none focus:border-[#0F0F0F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.2em] font-bold text-[#666666] mb-2">DL Expiry Date</label>
+                    <input
+                      type="date"
+                      required
+                      value={kycData.dlExpiry}
+                      onChange={(e) => setKycData({ ...kycData, dlExpiry: e.target.value })}
+                      className="w-full px-4 py-3 border border-[#ECECEC] text-[13px] text-[#0F0F0F] focus:outline-none focus:border-[#0F0F0F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.2em] font-bold text-[#666666] mb-2">ID Proof (Masked Aadhaar/Passport)</label>
+                    <input
+                      type="text"
+                      value={kycData.idProofMasked}
+                      onChange={(e) => setKycData({ ...kycData, idProofMasked: e.target.value })}
+                      placeholder="XXXX-XXXX-1234"
+                      className="w-full px-4 py-3 border border-[#ECECEC] text-[13px] text-[#0F0F0F] focus:outline-none focus:border-[#0F0F0F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.2em] font-bold text-[#666666] mb-2">Corporate GSTIN (Optional)</label>
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={kycData.gstin}
+                      onChange={(e) => setKycData({ ...kycData, gstin: e.target.value.toUpperCase() })}
+                      placeholder="24AAAAA0000A1Z5"
+                      className="w-full px-4 py-3 border border-[#ECECEC] text-[13px] text-[#0F0F0F] focus:outline-none focus:border-[#0F0F0F]"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-4 flex justify-center">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="inline-flex items-center justify-center gap-3 bg-[#0F0F0F] text-white px-10 py-4 text-[12px] font-bold uppercase tracking-[0.2em] hover:bg-[#C9A75D] transition-colors disabled:opacity-70"
+                  >
+                    {loading ? 'Submitting...' : 'Submit KYC'}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
               </motion.form>
             )}
 

@@ -61,6 +61,55 @@ const vehicleSchema = new mongoose.Schema(
       min: [0, 'Price cannot be negative'],
       index: true,
     },
+    pricePerHour: {
+      type: Number,
+      default: 0,
+      min: [0, 'Hourly price cannot be negative'],
+    },
+    includedKmPerDay: {
+      type: Number,
+      default: 250,
+      min: 0,
+    },
+    extraKmRate: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    securityDeposit: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    turnaroundBufferHours: {
+      type: Number,
+      default: 2,
+      min: 0,
+      max: 24,
+    },
+    supportsSelfDrive: {
+      type: Boolean,
+      default: true,
+    },
+    supportsChauffeur: {
+      type: Boolean,
+      default: true,
+    },
+    chauffeurFeePerDay: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    compliance: {
+      registrationNumber: { type: String, trim: true },
+      insuranceExpiry: Date,
+      pucExpiry: Date,
+      permitType: {
+        type: String,
+        enum: ['commercial', 'private', 'all_india'],
+        default: 'commercial',
+      },
+    },
     images: [
       {
         url: { type: String, required: true },

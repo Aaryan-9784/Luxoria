@@ -33,6 +33,20 @@ export const getVehicles = asyncHandler(async (req, res) => {
   }
   if (req.query.seats) filter.seats = { $gte: Number(req.query.seats) };
 
+  // Geo-location radius search using the 2dsphere index on location.coordinates
+  if (req.query.lat !== undefined && req.query.lng !== undefined) {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const radiusKm = Math.max(1, Math.min(500, Number(req.query.radiusKm || 25)));
+    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      filter['location.coordinates'] = {
+        $geoWithin: {
+          $centerSphere: [[lng, lat], radiusKm / 6378.1],
+        },
+      };
+    }
+  }
+
   const totalCount = await Vehicle.countDocuments(filter);
 
   const features = new ApiFeatures(Vehicle.find(filter), req.query)
