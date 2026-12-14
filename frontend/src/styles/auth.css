@@ -215,8 +215,8 @@
 }
 
 .auth-logo-icon {
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   color: #D4AF37;
   transition: transform 0.4s var(--ease-luxe);
 }
@@ -986,8 +986,8 @@
 }
 
 .auth-mobile-logo .auth-logo-icon {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
 }
 
 .auth-mobile-logo .auth-logo-text {

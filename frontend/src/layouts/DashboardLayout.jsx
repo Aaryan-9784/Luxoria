@@ -98,9 +98,7 @@ export default function DashboardLayout() {
         className={`flex items-center ${collapsed ? 'justify-center' : 'gap-4'} h-[80px] mb-4 shrink-0 px-4 group hover:opacity-80 transition-opacity`}
         title="Return to Landing Page"
       >
-        <div className="w-12 h-12 bg-[#0F0F0F] rounded-xl overflow-hidden flex items-center justify-center shadow-lg border border-[#C9A75D]/40 shrink-0">
-          <img src="/luxoria-logo.jpg" alt="Luxoria Logo" className="w-full h-full object-cover" />
-        </div>
+        <img src="/luxoria-logo-512.png" alt="Luxoria Logo" className="w-12 h-12 object-contain shrink-0" />
         {!collapsed && (
           <motion.div
             initial={{ opacity: 0 }}
