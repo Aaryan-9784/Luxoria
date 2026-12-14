@@ -51,8 +51,10 @@ export default function WatchHero() {
             ref={videoRef}
             key="luxoria-bg-video"
             autoPlay 
+            muted
             loop 
             playsInline
+            preload="auto"
             className="w-full h-full object-cover"
             src="/luxoria-film.mp4"
           />

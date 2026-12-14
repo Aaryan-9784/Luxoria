@@ -84,6 +84,7 @@ tmp/
 
 # Heavy raw media archives (Use Cloudinary CDN)
 *.mp4
+!frontend/public/luxoria-film.mp4
 *.mov
 *.avi
 *.mkv
