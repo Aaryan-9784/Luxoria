@@ -1,9 +1,135 @@
 import nodemailer from 'nodemailer';
 
+class BrevoEmailStrategy {
+  isAvailable() {
+    return Boolean(process.env.BREVO_API_KEY);
+  }
+
+  async send(options) {
+    const to = options.to || options.email;
+    const senderEmail = process.env.SMTP_FROM || process.env.SMTP_USER || 'aaryanpatel9784@gmail.com';
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'Luxoria Premium', email: senderEmail },
+        to: [{ email: to }],
+        replyTo: options.replyTo ? { email: options.replyTo } : undefined,
+        subject: options.subject,
+        htmlContent: options.html,
+        textContent: options.message,
+      }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || JSON.stringify(data));
+    }
+    console.log(`Email sent successfully via Brevo HTTPS API: ${data.messageId}`);
+    return { success: true, messageId: data.messageId, provider: 'brevo' };
+  }
+}
+
+class ResendEmailStrategy {
+  isAvailable() {
+    return Boolean(process.env.RESEND_API_KEY);
+  }
+
+  async send(options) {
+    const to = options.to || options.email;
+    const fromAddress = process.env.RESEND_FROM || 'Luxoria <onboarding@resend.dev>';
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: Array.isArray(to) ? to : [to],
+        reply_to: options.replyTo,
+        subject: options.subject,
+        html: options.html,
+        text: options.message,
+      }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || JSON.stringify(data));
+    }
+    console.log(`Email sent successfully via Resend HTTPS API: ${data.id}`);
+    return { success: true, messageId: data.id, provider: 'resend' };
+  }
+}
+
+class DevRelayEmailStrategy {
+  isAvailable(options) {
+    return (
+      process.env.NODE_ENV !== 'production' &&
+      !options._relayed &&
+      Boolean(process.env.JWT_ACCESS_SECRET)
+    );
+  }
+
+  async send(options) {
+    const liveBackendUrl = process.env.LIVE_BACKEND_URL || 'https://luxoria-cfc8.onrender.com';
+    const relayRes = await fetch(`${liveBackendUrl}/api/internal/send-email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-internal-secret': process.env.JWT_ACCESS_SECRET,
+      },
+      body: JSON.stringify({ ...options, _relayed: true }),
+    });
+
+    if (!relayRes.ok) {
+      throw new Error(`Relay HTTP ${relayRes.status}`);
+    }
+    const relayData = await relayRes.json();
+    if (!relayData.success) {
+      throw new Error('Relay returned unsuccessful status');
+    }
+    console.log(`[Dev Relay] Email sent successfully via live production service: ${relayData.messageId || 'OK'}`);
+    return { success: true, messageId: relayData.messageId, relayed: true, provider: 'dev-relay' };
+  }
+}
+
+class SmtpEmailStrategy {
+  constructor(transporter) {
+    this.transporter = transporter;
+  }
+
+  isAvailable() {
+    return true;
+  }
+
+  async send(options) {
+    if (process.env.NODE_ENV === 'test') {
+      return { success: true, mocked: true, provider: 'smtp' };
+    }
+    const to = options.to || options.email;
+    const senderEmail = process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@luxoria.com';
+    const info = await this.transporter.sendMail({
+      from: options.from || `Luxoria Premium <${senderEmail}>`,
+      to,
+      replyTo: options.replyTo,
+      subject: options.subject,
+      html: options.html,
+      text: options.message,
+    });
+    console.log(`Email sent successfully via SMTP: ${info.messageId}`);
+    return { success: true, messageId: info.messageId, provider: 'smtp' };
+  }
+}
+
 /**
- * Enterprise Email Service using Nodemailer
- * Uses Resend SMTP for reliable cloud delivery (works on Render, Vercel, AWS)
- * Fallback: Gmail SMTP for local development
+ * Enterprise Email Service using Strategy Pattern
+ * Providers: Brevo HTTPS -> Resend HTTPS -> Dev Relay -> Nodemailer SMTP
  */
 class EmailService {
   constructor() {
@@ -46,125 +172,35 @@ class EmailService {
         },
       });
     }
+
+    this.strategies = [
+      new BrevoEmailStrategy(),
+      new ResendEmailStrategy(),
+      new DevRelayEmailStrategy(),
+      new SmtpEmailStrategy(this.transporter),
+    ];
+  }
+
+  registerStrategy(strategy, priorityIndex = 0) {
+    this.strategies.splice(priorityIndex, 0, strategy);
   }
 
   async sendEmail(options) {
     const to = options.to || options.email;
+    let lastError = null;
 
-    // 1. If BREVO_API_KEY is provided, use Brevo HTTPS REST API (Port 443 - sends to ANY recipient without requiring custom domain)
-    if (process.env.BREVO_API_KEY) {
+    for (const strategy of this.strategies) {
+      if (!strategy.isAvailable(options)) continue;
       try {
-        const senderEmail = process.env.SMTP_FROM || process.env.SMTP_USER || 'aaryanpatel9784@gmail.com';
-        const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'api-key': process.env.BREVO_API_KEY,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: JSON.stringify({
-            sender: { name: 'Luxoria Premium', email: senderEmail },
-            to: [{ email: to }],
-            replyTo: options.replyTo ? { email: options.replyTo } : undefined,
-            subject: options.subject,
-            htmlContent: options.html,
-            textContent: options.message,
-          }),
-        });
-
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.message || JSON.stringify(data));
-        }
-
-        console.log(`Email sent successfully via Brevo HTTPS API: ${data.messageId}`);
-        return { success: true, messageId: data.messageId };
-      } catch (error) {
-        console.error(`Brevo HTTPS API error: ${error.message}`);
+        return await strategy.send(options);
+      } catch (err) {
+        lastError = err;
+        console.warn(`[EmailService] ${strategy.constructor.name} failed: ${err.message}`);
       }
     }
 
-    // 2. If RESEND_API_KEY is provided, use Resend HTTPS REST API (Port 443 - NEVER blocked by Render)
-    if (process.env.RESEND_API_KEY) {
-      try {
-        const fromAddress = process.env.RESEND_FROM || 'Luxoria <onboarding@resend.dev>';
-        const response = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: Array.isArray(to) ? to : [to],
-            reply_to: options.replyTo,
-            subject: options.subject,
-            html: options.html,
-            text: options.message,
-          }),
-        });
-
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.message || JSON.stringify(data));
-        }
-
-        console.log(`Email sent successfully via Resend HTTPS API: ${data.id}`);
-        return { success: true, messageId: data.id };
-      } catch (error) {
-        console.error(`Resend HTTPS API error: ${error.message}`);
-        // Fall through to next option if needed
-      }
-    }
-
-    // 3. Local Development Relay (Allows local dev to send emails automatically through live Render if local keys aren't set)
-    if (process.env.NODE_ENV !== 'production' && !options._relayed && process.env.JWT_ACCESS_SECRET) {
-      try {
-        const liveBackendUrl = process.env.LIVE_BACKEND_URL || 'https://luxoria-cfc8.onrender.com';
-        const relayRes = await fetch(`${liveBackendUrl}/api/internal/send-email`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-internal-secret': process.env.JWT_ACCESS_SECRET,
-          },
-          body: JSON.stringify({ ...options, _relayed: true }),
-        });
-
-        if (relayRes.ok) {
-          const relayData = await relayRes.json();
-          if (relayData.success) {
-            console.log(`[Dev Relay] Email sent successfully via live production service: ${relayData.messageId || 'OK'}`);
-            return { success: true, messageId: relayData.messageId, relayed: true };
-          }
-        }
-      } catch (relayErr) {
-        console.warn(`[Dev Relay] Live relay unreachable, falling back to local SMTP: ${relayErr.message}`);
-      }
-    }
-
-    // 4. SMTP Transporter Fallback
-    const senderEmail = process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@luxoria.com';
-    const mailOptions = {
-      from: options.from || `Luxoria Premium <${senderEmail}>`,
-      to,
-      replyTo: options.replyTo,
-      subject: options.subject,
-      html: options.html,
-      text: options.message,
-    };
-
-    try {
-      if (process.env.NODE_ENV !== 'test') {
-        const info = await this.transporter.sendMail(mailOptions);
-        console.log(`Email sent successfully via SMTP: ${info.messageId}`);
-        return { success: true, messageId: info.messageId };
-      }
-      return { success: true, mocked: true };
-    } catch (error) {
-      console.error(`Error sending email to ${to}:`, error.message || error);
-      // We don't throw to prevent blocking the main thread (e.g. booking success)
-      return { success: false, error: error.message };
-    }
+    console.error(`Error sending email to ${to}:`, lastError?.message || 'All email strategies failed');
+    return { success: false, error: lastError?.message || 'Delivery failed' };
   }
 
   async sendWelcomeEmail(user) {

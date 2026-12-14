@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -23,6 +24,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import contactRoutes from './routes/contactRoutes.js';
 import newsletterRoutes from './routes/newsletterRoutes.js';
 import emailService from './services/emailService.js';
+import { protect, authorize } from './middleware/auth.js';
 
 const app = express();
 
@@ -49,10 +51,10 @@ app.use(
         origin.endsWith('.vercel.app') ||
         origin.startsWith('http://localhost');
 
-      if (isAllowed) {
+      if (isAllowed || process.env.NODE_ENV !== 'production') {
         callback(null, true);
       } else {
-        callback(null, true); // Fallback allow in dev/staging
+        callback(new Error('Not allowed by CORS'));
       }
     },
     credentials: true,
@@ -87,9 +89,13 @@ if (process.env.NODE_ENV === 'development') {
 
 // ─── Health Checks (Root, /health, /api/health for Render/Docker/AWS probes) ───
 const healthResponse = (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'LUXORIA API is operational',
+  const isDbConnected = mongoose.connection.readyState === 1;
+  const statusCode = isDbConnected ? 200 : 503;
+
+  res.status(statusCode).json({
+    success: isDbConnected,
+    message: isDbConnected ? 'LUXORIA API is operational' : 'LUXORIA API degraded: database disconnected',
+    database: isDbConnected ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
     uptime: Math.floor(process.uptime()),
@@ -100,8 +106,8 @@ app.get('/', healthResponse);
 app.get('/health', healthResponse);
 app.get('/api/health', healthResponse);
 
-// Diagnostic test endpoint to verify email delivery from production
-app.get('/api/health/test-email', async (req, res) => {
+// Diagnostic test endpoint to verify email delivery from production (Admin only)
+app.get('/api/health/test-email', protect, authorize('admin'), async (req, res) => {
   const targetEmail = req.query.to || process.env.SMTP_USER || 'aaryanpatel9784@gmail.com';
   try {
     const result = await emailService.sendEmail({

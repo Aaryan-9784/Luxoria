@@ -3,12 +3,14 @@ import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
 import User from '../models/User.js';
 import Vehicle from '../models/Vehicle.js';
+import cache from '../utils/cache.js';
 
 /**
  * Get admin dashboard analytics
  * @param {string} period - 'year' | 'month' | 'week'
  */
 export const getDashboardAnalytics = async (period = 'year') => {
+  return cache.getOrSet(`admin:analytics:${period}`, 180, async () => {
   // Build date filter based on period
   const now = new Date();
   let dateFrom;
@@ -158,6 +160,7 @@ export const getDashboardAnalytics = async (period = 'year') => {
       revenue: v.revenue,
     })),
   };
+  });
 };
 
 /**

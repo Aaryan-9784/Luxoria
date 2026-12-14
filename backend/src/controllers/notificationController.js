@@ -1,6 +1,7 @@
 import Notification from '../models/Notification.js';
 import ApiResponse from '../utils/ApiResponse.js';
 import asyncHandler from '../middleware/asyncHandler.js';
+import eventBus from '../utils/eventBus.js';
 
 /**
  * @desc    Get notifications
@@ -88,11 +89,19 @@ export const streamNotifications = asyncHandler(async (req, res) => {
 
   res.write(`data: ${JSON.stringify({ type: 'connected', message: 'Notification stream connected' })}\n\n`);
 
+  const userId = req.user._id.toString();
+  const onNotification = (notification) => {
+    res.write(`data: ${JSON.stringify({ type: 'notification', notification })}\n\n`);
+  };
+
+  eventBus.on(`notify:${userId}`, onNotification);
+
   const intervalId = setInterval(() => {
     res.write(': keep-alive\n\n');
   }, 30000);
 
   req.on('close', () => {
     clearInterval(intervalId);
+    eventBus.off(`notify:${userId}`, onNotification);
   });
 });

@@ -2,6 +2,7 @@ import 'dotenv/config.js';
 
 import app from './app.js';
 import connectDB from './config/db.js';
+import { startReconciliationWorker, stopReconciliationWorker } from './workers/reconciliationWorker.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -19,6 +20,7 @@ const startServer = async () => {
     }
 
     await connectDB();
+    startReconciliationWorker();
 
     const server = app.listen(PORT, () => {
       const INNER_WIDTH = 40;
@@ -52,6 +54,7 @@ const startServer = async () => {
     // Graceful shutdown
     const shutdown = (signal) => {
       console.log(`\n${signal} received. Shutting down gracefully...`);
+      stopReconciliationWorker();
       server.close(() => {
         console.log('Server closed.');
         process.exit(0);

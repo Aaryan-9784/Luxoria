@@ -6,8 +6,19 @@ import ApiError from '../utils/ApiError.js';
 import ApiResponse from '../utils/ApiResponse.js';
 import ApiFeatures from '../utils/apiFeatures.js';
 import asyncHandler from '../middleware/asyncHandler.js';
-import * as paymentService from '../services/paymentService.js';
+import { processOrQueueRefund } from '../services/refundService.js';
 import emailService from '../services/emailService.js';
+import { runInTransaction } from '../utils/transaction.js';
+import { emitNotification } from '../utils/eventBus.js';
+import cache from '../utils/cache.js';
+
+const BOOKING_TRANSITIONS = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['active', 'cancelled'],
+  active: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
 
 /**
  * @desc    Create booking
@@ -61,51 +72,73 @@ export const createBooking = asyncHandler(async (req, res) => {
   const queryEndOfDay = new Date(endDate);
   queryEndOfDay.setUTCHours(23, 59, 59, 999);
 
-  // Date-level overlap check — pending checkouts older than 15 mins are treated as abandoned
+  // Date-level overlap check + booking creation inside an atomic transaction
   const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-  const overlap = await Booking.findOne({
-    vehicle: vehicleId,
-    isActive: true,
-    $or: [
-      { status: { $in: ['confirmed', 'active'] } },
-      { status: 'pending', createdAt: { $gte: fifteenMinutesAgo } },
-    ],
-    startDate: { $lte: queryEndOfDay },
-    endDate:   { $gte: startOfDay },
-  });
-
-  if (overlap) {
-    throw ApiError.conflict('Vehicle is already booked for the selected dates');
-  }
-
   const diffTime = Math.abs(endOfDay.getTime() - startOfDay.getTime());
   // Inclusive calendar days: same-day = 1 day, 1 calendar day apart = 2 days
   const totalDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1);
   const totalAmount = totalDays * vehicle.pricePerDay;
 
-  const booking = await Booking.create({
-    user: req.user._id,
-    vehicle: vehicleId,
-    vendor: vehicle.vendor,
-    startDate: startOfDay,
-    endDate: endOfDay,
-    totalDays,
-    totalAmount,
-    pickupLocation: pickupLocation || vehicle.location?.city || 'Mumbai',
-    dropoffLocation: dropoffLocation || pickupLocation || vehicle.location?.city || 'Mumbai',
-    notes: notes || '',
+  const booking = await runInTransaction(async (session) => {
+    const overlapQuery = Booking.findOne({
+      vehicle: vehicleId,
+      isActive: true,
+      $or: [
+        { status: { $in: ['confirmed', 'active'] } },
+        { status: 'pending', createdAt: { $gte: fifteenMinutesAgo } },
+      ],
+      startDate: { $lte: queryEndOfDay },
+      endDate: { $gte: startOfDay },
+    });
+    if (session) overlapQuery.session(session);
+
+    const overlap = await overlapQuery;
+    if (overlap) {
+      throw ApiError.conflict('Vehicle is already booked for the selected dates');
+    }
+
+    const createOpts = session ? { session } : {};
+    const [createdBooking] = await Booking.create(
+      [
+        {
+          user: req.user._id,
+          vehicle: vehicleId,
+          vendor: vehicle.vendor,
+          startDate: startOfDay,
+          endDate: endOfDay,
+          totalDays,
+          totalAmount,
+          pickupLocation: pickupLocation || vehicle.location?.city || 'Mumbai',
+          dropoffLocation: dropoffLocation || pickupLocation || vehicle.location?.city || 'Mumbai',
+          notes: notes || '',
+        },
+      ],
+      createOpts
+    );
+
+    // Notify vendor
+    const [notif] = await Notification.create(
+      [
+        {
+          recipient: vehicle.vendor,
+          type: 'booking',
+          title: 'New Booking Request',
+          message: `${req.user.name} has booked ${vehicle.name} for ${totalDays} days`,
+          data: { bookingId: createdBooking._id },
+        },
+      ],
+      createOpts
+    );
+
+    return { createdBooking, notif };
   });
 
-  // Notify vendor
-  await Notification.create({
-    recipient: vehicle.vendor,
-    type: 'booking',
-    title: 'New Booking Request',
-    message: `${req.user.name} has booked ${vehicle.name} for ${totalDays} days`,
-    data: { bookingId: booking._id },
-  });
+  const { createdBooking: bookingRecord, notif } = booking;
+  emitNotification(vehicle.vendor, notif);
+  cache.invalidatePrefix('vehicles:stats');
+  cache.invalidatePrefix('admin:analytics:');
 
-  const populatedBooking = await Booking.findById(booking._id)
+  const populatedBooking = await Booking.findById(bookingRecord._id)
     .populate('vehicle', 'name brand images pricePerDay')
     .populate('user', 'name email avatar');
 
@@ -141,12 +174,14 @@ export const getBookings = asyncHandler(async (req, res) => {
     .paginate();
   features.totalCount = totalCount;
 
-  const bookings = await features.query
+  const rawBookings = await features.query
     .populate('vehicle', 'name brand images pricePerDay category transmission')
     .populate('vendor', 'name avatar')
     .populate('user', 'name email avatar phone');
 
-  ApiResponse.paginated(res, bookings, features.getPagination());
+  const { items: bookings, pagination } = features.extractCursorResults(rawBookings);
+
+  ApiResponse.paginated(res, bookings, pagination);
 });
 
 /**
@@ -240,17 +275,26 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
     throw ApiError.forbidden('You are not authorized to update this booking');
   }
 
+  const allowedNext = BOOKING_TRANSITIONS[booking.status] || [];
+  if (!allowedNext.includes(status)) {
+    throw ApiError.badRequest(
+      `Invalid booking status transition from "${booking.status}" to "${status}"`
+    );
+  }
+
   booking.status = status;
   await booking.save();
 
   // Notify user
-  await Notification.create({
+  const statusNotif = await Notification.create({
     recipient: booking.user,
     type: 'booking',
     title: 'Booking Status Updated',
     message: `Your booking ${booking.bookingId} status is now: ${status}`,
     data: { bookingId: booking._id },
   });
+  emitNotification(booking.user, statusNotif);
+  cache.invalidatePrefix('admin:analytics:');
 
   // Re-populate references so frontend state does not lose vehicle/user details
   await booking.populate([
@@ -293,34 +337,29 @@ export const cancelBooking = asyncHandler(async (req, res) => {
   booking.cancellationReason = req.body.cancellationReason || 'Cancelled by user';
   await booking.save();
 
-  // Process refund if booking was previously confirmed or active
+  // Process tiered refund if booking was previously confirmed or active
+  let refundResult = null;
   if (['confirmed', 'active'].includes(previousStatus)) {
     const payment = await Payment.findOne({
       booking: booking._id,
       status: 'captured',
     });
 
-    if (payment && payment.razorpayPaymentId) {
-      try {
-        const refund = await paymentService.initiateRefund(payment.razorpayPaymentId, payment.amount);
-        payment.status = 'refunded';
-        payment.refundId = refund.id;
-        payment.refundAmount = payment.amount;
-        await payment.save();
-      } catch (refundErr) {
-        console.error('Auto-refund failed for booking cancellation:', refundErr.message);
-      }
+    if (payment) {
+      refundResult = await processOrQueueRefund(booking, payment);
     }
   }
 
   // Notify vendor
-  await Notification.create({
+  const cancelNotif = await Notification.create({
     recipient: booking.vendor,
     type: 'booking',
     title: 'Booking Cancelled',
     message: `Booking ${booking.bookingId} has been cancelled`,
     data: { bookingId: booking._id },
   });
+  emitNotification(booking.vendor, cancelNotif);
+  cache.invalidatePrefix('admin:analytics:');
 
   // Re-populate references so frontend state does not lose vehicle/user details
   await booking.populate([
@@ -329,5 +368,5 @@ export const cancelBooking = asyncHandler(async (req, res) => {
     { path: 'vendor', select: 'name email phone' },
   ]);
 
-  ApiResponse.success(res, { booking }, 'Booking cancelled successfully');
+  ApiResponse.success(res, { booking, refund: refundResult }, 'Booking cancelled successfully');
 });

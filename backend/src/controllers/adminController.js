@@ -7,6 +7,8 @@ import ApiResponse from '../utils/ApiResponse.js';
 import ApiFeatures from '../utils/apiFeatures.js';
 import asyncHandler from '../middleware/asyncHandler.js';
 import { getDashboardAnalytics } from '../services/analyticsService.js';
+import { emitNotification } from '../utils/eventBus.js';
+import cache from '../utils/cache.js';
 
 /**
  * @desc    Get all users
@@ -99,7 +101,7 @@ export const approveVendor = asyncHandler(async (req, res) => {
     throw ApiError.notFound('Vendor not found');
   }
 
-  await Notification.create({
+  const vendorNotif = await Notification.create({
     recipient: vendor._id,
     type: 'approval',
     title: isVerified ? 'Account Approved' : 'Account Rejected',
@@ -107,6 +109,8 @@ export const approveVendor = asyncHandler(async (req, res) => {
       ? 'Your vendor account has been approved! You can now list vehicles.'
       : 'Your vendor account has been rejected. Please contact support.',
   });
+  emitNotification(vendor._id, vendorNotif);
+  cache.invalidatePrefix('admin:analytics:');
 
   ApiResponse.success(res, { vendor }, `Vendor ${isVerified ? 'approved' : 'rejected'}`);
 });
@@ -152,14 +156,17 @@ export const approveVehicle = asyncHandler(async (req, res) => {
   }
 
   if (vehicle.vendor) {
-    await Notification.create({
+    const vehicleNotif = await Notification.create({
       recipient: vehicle.vendor._id,
       type: 'approval',
       title: `Vehicle ${status === 'approved' ? 'Approved' : 'Rejected'}`,
       message: `Your vehicle "${vehicle.name}" has been ${status}.`,
       data: { vehicleId: vehicle._id },
     });
+    emitNotification(vehicle.vendor._id, vehicleNotif);
   }
+  cache.invalidatePrefix('vehicles:');
+  cache.invalidatePrefix('admin:analytics:');
 
   ApiResponse.success(res, { vehicle }, `Vehicle ${status}`);
 });
@@ -214,7 +221,7 @@ export const deleteAdminVehicle = asyncHandler(async (req, res) => {
   }
 
   vehicle.isActive = false;
-  vehicle.isAvailable = false;
+  vehicle.availability = 'maintenance';
   await vehicle.save();
 
   ApiResponse.success(res, null, 'Vehicle removed from platform successfully');

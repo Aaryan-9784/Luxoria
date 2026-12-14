@@ -10,6 +10,7 @@ import {
 } from '../services/paymentService.js';
 import emailService from '../services/emailService.js';
 import { convertUsdToInr } from '../utils/currency.js';
+import { runInTransaction } from '../utils/transaction.js';
 
 /**
  * @desc    Create Razorpay order
@@ -112,18 +113,25 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     }, 'Payment already verified');
   }
 
-  payment.razorpayPaymentId = razorpay_payment_id;
-  payment.razorpaySignature = razorpay_signature;
-  payment.status = 'captured';
-  await payment.save();
+  const booking = await runInTransaction(async (session) => {
+    payment.razorpayPaymentId = razorpay_payment_id;
+    payment.razorpaySignature = razorpay_signature;
+    payment.status = 'captured';
+    await payment.save(session ? { session } : {});
 
-  // Update booking status
-  const booking = await Booking.findById(payment.booking)
-    .populate('vehicle', 'name brand images category transmission')
-    .populate('user', 'name email');
+    // Update booking status atomically with payment capture
+    const bookingQuery = Booking.findById(payment.booking)
+      .populate('vehicle', 'name brand images category transmission')
+      .populate('user', 'name email');
+    if (session) bookingQuery.session(session);
 
-  booking.status = 'confirmed';
-  await booking.save();
+    const updatedBooking = await bookingQuery;
+    if (updatedBooking && updatedBooking.status === 'pending') {
+      updatedBooking.status = 'confirmed';
+      await updatedBooking.save(session ? { session } : {});
+    }
+    return updatedBooking;
+  });
 
   // Send confirmation email (non-blocking)
   emailService.sendBookingConfirmation(booking.user, booking, booking.vehicle)
@@ -169,16 +177,18 @@ export const handleWebhook = asyncHandler(async (req, res) => {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET;
   const signature = req.headers['x-razorpay-signature'];
 
-  if (secret && signature) {
-    const rawPayload = req.rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
-    const expectedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(rawPayload)
-      .digest('hex');
+  if (!secret || !signature) {
+    throw ApiError.unauthorized('Missing webhook signature');
+  }
 
-    if (expectedSignature !== signature) {
-      throw ApiError.badRequest('Invalid webhook signature');
-    }
+  const rawPayload = req.rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
+  const expectedSignature = crypto
+    .createHmac('sha256', secret)
+    .update(rawPayload)
+    .digest('hex');
+
+  if (expectedSignature !== signature) {
+    throw ApiError.badRequest('Invalid webhook signature');
   }
 
   const { event, payload } = req.body || {};

@@ -7,6 +7,7 @@ import ApiFeatures from '../utils/apiFeatures.js';
 import asyncHandler from '../middleware/asyncHandler.js';
 import { uploadMultipleToCloudinary, deleteFromCloudinary } from '../services/uploadService.js';
 import { UPLOAD } from '../constants/index.js';
+import cache from '../utils/cache.js';
 
 const escapeRegex = (str) => String(str).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 
@@ -42,9 +43,10 @@ export const getVehicles = asyncHandler(async (req, res) => {
 
   features.totalCount = totalCount;
 
-  const vehicles = await features.query.populate('vendor', 'name avatar');
+  const rawVehicles = await features.query.populate('vendor', 'name avatar');
+  const { items: vehicles, pagination } = features.extractCursorResults(rawVehicles);
 
-  ApiResponse.paginated(res, vehicles, features.getPagination());
+  ApiResponse.paginated(res, vehicles, pagination);
 });
 
 /**
@@ -78,13 +80,16 @@ export const getVehicle = asyncHandler(async (req, res) => {
  * @access  Public
  */
 export const getFeaturedVehicles = asyncHandler(async (req, res) => {
-  const vehicles = await Vehicle.find({
-    isActive: true,
-    status: 'approved',
-  })
-    .sort('-rating.average -createdAt')
-    .limit(8)
-    .populate('vendor', 'name avatar');
+  const vehicles = await cache.getOrSet('vehicles:featured', 300, () =>
+    Vehicle.find({
+      isActive: true,
+      status: 'approved',
+    })
+      .sort('-rating.average -createdAt')
+      .limit(8)
+      .populate('vendor', 'name avatar')
+      .lean()
+  );
 
   ApiResponse.success(res, { vehicles });
 });
@@ -95,32 +100,36 @@ export const getFeaturedVehicles = asyncHandler(async (req, res) => {
  * @access  Public
  */
 export const getPublicStats = asyncHandler(async (req, res) => {
-  const [totalVehicles, totalClients, totalPartners, totalBookings, brands, categoryAgg] = await Promise.all([
-    Vehicle.countDocuments({ isActive: true, status: 'approved' }),
-    User.countDocuments({ role: 'user' }),
-    User.countDocuments({ role: 'vendor' }),
-    Booking.countDocuments(),
-    Vehicle.distinct('brand', { isActive: true, status: 'approved' }),
-    Vehicle.aggregate([
-      { $match: { isActive: true, status: 'approved' } },
-      { $group: { _id: '$category', count: { $sum: 1 } } },
-    ]),
-  ]);
+  const stats = await cache.getOrSet('vehicles:stats', 300, async () => {
+    const [totalVehicles, totalClients, totalPartners, totalBookings, brands, categoryAgg] = await Promise.all([
+      Vehicle.countDocuments({ isActive: true, status: 'approved' }),
+      User.countDocuments({ role: 'user' }),
+      User.countDocuments({ role: 'vendor' }),
+      Booking.countDocuments(),
+      Vehicle.distinct('brand', { isActive: true, status: 'approved' }),
+      Vehicle.aggregate([
+        { $match: { isActive: true, status: 'approved' } },
+        { $group: { _id: '$category', count: { $sum: 1 } } },
+      ]),
+    ]);
 
-  const categoryCounts = {};
-  categoryAgg.forEach((c) => {
-    if (c._id) categoryCounts[c._id] = c.count;
+    const categoryCounts = {};
+    categoryAgg.forEach((c) => {
+      if (c._id) categoryCounts[c._id] = c.count;
+    });
+
+    return {
+      totalVehicles,
+      totalBrands: brands.length,
+      brands,
+      totalClients,
+      totalPartners,
+      totalBookings,
+      categoryCounts,
+    };
   });
 
-  ApiResponse.success(res, {
-    totalVehicles,
-    totalBrands: brands.length,
-    brands,
-    totalClients,
-    totalPartners,
-    totalBookings,
-    categoryCounts,
-  });
+  ApiResponse.success(res, stats);
 });
 
 /**
@@ -217,7 +226,7 @@ export const deleteVehicle = asyncHandler(async (req, res) => {
   }
 
   vehicle.isActive = false;
-  vehicle.isAvailable = false;
+  vehicle.availability = 'maintenance';
   await vehicle.save();
 
   ApiResponse.success(res, null, 'Vehicle deleted successfully');
