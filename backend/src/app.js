@@ -96,6 +96,7 @@ const healthResponse = (req, res) => {
     success: isDbConnected,
     message: isDbConnected ? 'LUXORIA API is operational' : 'LUXORIA API degraded: database disconnected',
     database: isDbConnected ? 'connected' : 'disconnected',
+    razorpayConfigured: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
     uptime: Math.floor(process.uptime()),

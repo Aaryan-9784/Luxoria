@@ -25,11 +25,17 @@ export const createRazorpayOrder = async (amount, currency = 'INR', receipt) => 
     return order;
   } catch (error) {
     console.error('Razorpay order creation error:', error);
+    if (String(error?.message || '').includes('Razorpay keys missing')) {
+      throw new ApiError(503, 'Payment gateway is not configured on server (missing Razorpay keys)');
+    }
+    if (error?.statusCode === 401) {
+      throw new ApiError(502, 'Payment gateway authentication failed — check Razorpay API keys on server');
+    }
     const gatewayMsg = error?.error?.description || error?.description;
     if (error?.statusCode === 400 && gatewayMsg) {
       throw ApiError.badRequest(`Payment gateway error: ${gatewayMsg}`);
     }
-    throw ApiError.internal('Failed to create payment order');
+    throw ApiError.internal(error?.message || 'Failed to create payment order');
   }
 };
 
