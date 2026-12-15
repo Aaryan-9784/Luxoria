@@ -14,7 +14,9 @@ import { calculateTieredRefund, processOrQueueRefund } from '../src/services/ref
 import emailService from '../src/services/emailService.js';
 import { idempotency } from '../src/middleware/idempotency.js';
 import { processRefundOutbox, expireStaleBookings } from '../src/workers/reconciliationWorker.js';
-import { updateBookingStatus, assignDriver, recordInspection } from '../src/controllers/bookingController.js';
+import { createBooking, updateBookingStatus, assignDriver, recordInspection } from '../src/controllers/bookingController.js';
+import { addBlockedDates, removeBlockedDates } from '../src/controllers/vehicleController.js';
+import Vehicle from '../src/models/Vehicle.js';
 import { createOrder } from '../src/controllers/paymentController.js';
 import { streamNotifications } from '../src/controllers/notificationController.js';
 import { submitKyc } from '../src/controllers/userController.js';
@@ -376,5 +378,76 @@ describe('Luxoria Backend Suite', () => {
     assert.equal(capturedPaise, 500000 * 100);
     assert.equal(orderResp.data.isPartialAdvance, true);
     assert.ok(orderResp.data.fullAmountInr > 500000);
+  });
+
+  it('Blocked Dates: Host can block/unblock dates and createBooking rejects overlapping dates', async () => {
+    const oVehFindById = Vehicle.findById;
+    const oVehFindOne = Vehicle.findOne;
+    const oBookFindOne = Booking.findOne;
+
+    const mockVehicle = {
+      _id: 'v_block',
+      vendor: 'vendor_1',
+      isActive: true,
+      status: 'approved',
+      availability: 'available',
+      supportsSelfDrive: true,
+      pricePerDay: 500,
+      blockedDates: [],
+      save: async () => {},
+    };
+    mockVehicle.blockedDates.id = (id) => mockVehicle.blockedDates.find((b) => b._id === id);
+
+    Vehicle.findById = async () => mockVehicle;
+    Vehicle.findOne = async () => mockVehicle;
+    Booking.findOne = async () => null;
+
+    let addResp;
+    await new Promise((resolve, reject) =>
+      addBlockedDates(
+        {
+          params: { id: 'v_block' },
+          body: { startDate: '2027-03-10', endDate: '2027-03-12', note: 'Service' },
+          user: { _id: 'vendor_1', role: 'vendor' },
+        },
+        { status() { return this; }, json(b) { addResp = b; resolve(); } },
+        reject
+      )
+    );
+    assert.equal(addResp.data.blockedDates.length, 1);
+    mockVehicle.blockedDates[0]._id = 'blk_1';
+    mockVehicle.blockedDates[0].deleteOne = () => {
+      mockVehicle.blockedDates.splice(0, 1);
+    };
+
+    // Booking overlapping blocked dates must fail with 409 Conflict
+    let bookingErr;
+    await new Promise((resolve) =>
+      createBooking(
+        {
+          body: { vehicleId: 'v_block', startDate: '2027-03-11', endDate: '2027-03-13' },
+          user: { _id: 'user_1' },
+        },
+        { status() { return this; }, json() { resolve(); } },
+        (err) => { bookingErr = err; resolve(); }
+      )
+    );
+    assert.equal(bookingErr.statusCode, 409);
+    assert.ok(bookingErr.message.includes('Service'));
+
+    // Removing the block clears blockedDates
+    let delResp;
+    await new Promise((resolve, reject) =>
+      removeBlockedDates(
+        { params: { id: 'v_block', blockId: 'blk_1' }, user: { _id: 'vendor_1', role: 'vendor' } },
+        { status() { return this; }, json(b) { delResp = b; resolve(); } },
+        reject
+      )
+    );
+    assert.equal(delResp.data.blockedDates.length, 0);
+
+    Vehicle.findById = oVehFindById;
+    Vehicle.findOne = oVehFindOne;
+    Booking.findOne = oBookFindOne;
   });
 });

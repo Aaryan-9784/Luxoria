@@ -46,6 +46,18 @@ export default function FloatingBookingWidget({ vehicle }) {
     return () => dispatch(clearBookingState());
   }, [dispatch]);
 
+  // Check if selected dates overlap any host-blocked dates
+  const blockedConflict = React.useMemo(() => {
+    if (!pickupDate || !dropoffDate || !vehicle?.blockedDates?.length) return null;
+    const pStart = new Date(`${pickupDate}T00:00:00.000Z`);
+    const pEnd = new Date(`${dropoffDate}T23:59:59.999Z`);
+    return vehicle.blockedDates.find((block) => {
+      const bStart = new Date(block.startDate);
+      const bEnd = new Date(block.endDate);
+      return bStart <= pEnd && bEnd >= pStart;
+    }) || null;
+  }, [pickupDate, dropoffDate, vehicle]);
+
   // Today minimum date for picker
   const today = new Date().toISOString().split('T')[0];
 
@@ -195,6 +207,11 @@ export default function FloatingBookingWidget({ vehicle }) {
       </div>
 
       {error && <div className="mb-4 p-3 rounded-lg bg-error/10 text-error text-sm">{error}</div>}
+      {!error && blockedConflict && (
+        <div className="mb-4 p-3 rounded-lg bg-error/10 text-error text-sm">
+          Selected dates are unavailable ({blockedConflict.note || 'Blocked by host'}). Please choose different dates.
+        </div>
+      )}
 
       <div className="space-y-4 mb-6">
         {/* Dates */}
@@ -264,6 +281,7 @@ export default function FloatingBookingWidget({ vehicle }) {
       <Button 
         onClick={handleReserve}
         loading={loading}
+        disabled={Boolean(blockedConflict)}
         className="w-full shadow-lg shadow-accent/20" 
         size="lg" 
         iconRight={ArrowRight}

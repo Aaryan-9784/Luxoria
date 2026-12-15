@@ -311,3 +311,79 @@ export const deleteImage = asyncHandler(async (req, res) => {
 
   ApiResponse.success(res, { images: vehicle.images }, 'Image deleted successfully');
 });
+
+/**
+ * @desc    Add blocked date range to a vehicle (vendor owner or admin)
+ * @route   POST /api/vehicles/:id/blocked-dates
+ * @access  Vendor / Admin
+ */
+export const addBlockedDates = asyncHandler(async (req, res) => {
+  const vehicle = await Vehicle.findById(req.params.id);
+
+  if (!vehicle || !vehicle.isActive) {
+    throw ApiError.notFound('Vehicle not found');
+  }
+
+  const isAuthorized = req.user.role === 'admin' || vehicle.vendor.toString() === req.user._id.toString();
+  if (!isAuthorized) {
+    throw ApiError.forbidden('You can only block dates for your own vehicles');
+  }
+
+  const startOfDay = new Date(req.body.startDate);
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  const endOfDay = new Date(req.body.endDate);
+  endOfDay.setUTCHours(23, 59, 59, 999);
+
+  if (isNaN(startOfDay.getTime()) || isNaN(endOfDay.getTime()) || endOfDay < startOfDay) {
+    throw ApiError.badRequest('Invalid blocked date range');
+  }
+
+  const overlappingBooking = await Booking.findOne({
+    vehicle: vehicle._id,
+    isActive: true,
+    status: { $in: ['confirmed', 'active'] },
+    startDate: { $lte: endOfDay },
+    endDate: { $gte: startOfDay },
+  });
+
+  if (overlappingBooking) {
+    throw ApiError.conflict('Cannot block dates that already have confirmed or active bookings');
+  }
+
+  vehicle.blockedDates.push({
+    startDate: startOfDay,
+    endDate: endOfDay,
+    note: req.body.note?.trim() || 'Maintenance',
+  });
+  await vehicle.save();
+
+  ApiResponse.created(res, { blockedDates: vehicle.blockedDates, vehicleId: vehicle._id }, 'Blocked dates saved');
+});
+
+/**
+ * @desc    Remove a blocked date range from a vehicle (vendor owner or admin)
+ * @route   DELETE /api/vehicles/:id/blocked-dates/:blockId
+ * @access  Vendor / Admin
+ */
+export const removeBlockedDates = asyncHandler(async (req, res) => {
+  const vehicle = await Vehicle.findById(req.params.id);
+
+  if (!vehicle || !vehicle.isActive) {
+    throw ApiError.notFound('Vehicle not found');
+  }
+
+  const isAuthorized = req.user.role === 'admin' || vehicle.vendor.toString() === req.user._id.toString();
+  if (!isAuthorized) {
+    throw ApiError.forbidden('You can only unblock dates for your own vehicles');
+  }
+
+  const block = vehicle.blockedDates.id(req.params.blockId);
+  if (!block) {
+    throw ApiError.notFound('Blocked date entry not found');
+  }
+
+  block.deleteOne();
+  await vehicle.save();
+
+  ApiResponse.success(res, { blockedDates: vehicle.blockedDates, vehicleId: vehicle._id }, 'Blocked dates removed');
+});

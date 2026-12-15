@@ -104,6 +104,18 @@ export const createBooking = asyncHandler(async (req, res) => {
         return d;
       })();
 
+  // Reject bookings that overlap any host-blocked maintenance/unavailable dates
+  const blockedConflict = (vehicle.blockedDates || []).find((block) => {
+    const bStart = new Date(block.startDate);
+    const bEnd = new Date(block.endDate);
+    return bStart <= queryEndOfDay && bEnd >= queryStart;
+  });
+  if (blockedConflict) {
+    throw ApiError.conflict(
+      `Vehicle is unavailable for the selected dates (${blockedConflict.note || 'Blocked by host'})`
+    );
+  }
+
   // Date-level overlap check + booking creation inside an atomic transaction
   const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
   const diffTime = Math.abs(endOfDay.getTime() - startOfDay.getTime());

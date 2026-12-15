@@ -63,6 +63,34 @@ export const updateVehicleImages = createAsyncThunk('vendor/updateVehicleImages'
   }
 });
 
+export const addVehicleBlockedDates = createAsyncThunk(
+  'vendor/addBlockedDates',
+  async ({ vehicleId, startDate, endDate, note }, { rejectWithValue }) => {
+    try {
+      const response = await api.post(`/vehicles/${vehicleId}/blocked-dates`, {
+        startDate,
+        endDate,
+        note,
+      });
+      return response.data.data;
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.error?.message || 'Failed to block dates');
+    }
+  }
+);
+
+export const removeVehicleBlockedDates = createAsyncThunk(
+  'vendor/removeBlockedDates',
+  async ({ vehicleId, blockId }, { rejectWithValue }) => {
+    try {
+      const response = await api.delete(`/vehicles/${vehicleId}/blocked-dates/${blockId}`);
+      return response.data.data;
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.error?.message || 'Failed to remove blocked dates');
+    }
+  }
+);
+
 export const vendorSlice = createSlice({
   name: 'vendor',
   initialState,
@@ -163,6 +191,20 @@ export const vendorSlice = createSlice({
         const idx = state.vehicles.findIndex(v => v._id === action.payload._id);
         if (idx !== -1) {
           state.vehicles[idx] = action.payload;
+        }
+      })
+
+      // Sync blockedDates back into the matching vehicle in Redux state
+      .addCase(addVehicleBlockedDates.fulfilled, (state, action) => {
+        const idx = state.vehicles.findIndex(v => v._id === action.payload.vehicleId);
+        if (idx !== -1) {
+          state.vehicles[idx].blockedDates = action.payload.blockedDates;
+        }
+      })
+      .addCase(removeVehicleBlockedDates.fulfilled, (state, action) => {
+        const idx = state.vehicles.findIndex(v => v._id === action.payload.vehicleId);
+        if (idx !== -1) {
+          state.vehicles[idx].blockedDates = action.payload.blockedDates;
         }
       });
   }

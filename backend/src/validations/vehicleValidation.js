@@ -71,3 +71,11 @@ export const updateVehicleSchema = {
     ).optional(),
   }),
 };
+
+export const addBlockedDatesSchema = {
+  body: Joi.object({
+    startDate: Joi.date().iso().required(),
+    endDate: Joi.date().iso().min(Joi.ref('startDate')).required(),
+    note: Joi.string().trim().max(200).allow('').optional(),
+  }),
+};

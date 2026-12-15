@@ -147,6 +147,14 @@ const vehicleSchema = new mongoose.Schema(
       enum: ['available', 'booked', 'maintenance'],
       default: 'available',
     },
+    blockedDates: [
+      {
+        startDate: { type: Date, required: true },
+        endDate: { type: Date, required: true },
+        note: { type: String, trim: true, maxlength: 200, default: 'Maintenance' },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
     status: {
       type: String,
       enum: ['pending', 'approved', 'rejected'],

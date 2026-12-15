@@ -1,6 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchVendorVehicles, fetchVendorBookings } from '@/redux/slices/vendorSlice';
+import {
+  fetchVendorVehicles,
+  fetchVendorBookings,
+  addVehicleBlockedDates,
+  removeVehicleBlockedDates,
+} from '@/redux/slices/vendorSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { staggerContainer, staggerItem } from '@/lib/motion';
 import { Car, ChevronLeft, ChevronRight, Settings2, ShieldAlert, X, Check, Clock, Wrench, Search } from 'lucide-react';
@@ -23,48 +28,34 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 export default function VendorAvailability() {
   const dispatch = useDispatch();
   const { vehicles, bookings, loading } = useSelector(state => state.vendor);
-  const { accessToken, user } = useSelector(state => state.auth);
-
-  // ── Blocked dates — persisted to localStorage per vendor ─────────────────
-  // Only use a real user ID — never fall back to a generic key, which causes
-  // data to be saved/loaded under the wrong key when the user object isn't
-  // hydrated yet on mount.
-  const vendorId = user?._id || user?.id || null;
-  const storageKey = vendorId ? `luxoria_blocked_dates_${vendorId}` : null;
+  const { accessToken } = useSelector(state => state.auth);
 
   const [selectedVehicle, setSelectedVehicle] = useState('all');
   const [currentDate, setCurrentDate]         = useState(new Date());
-  const [blockedDates, setBlockedDates]        = useState([]);
-  const [blockedDatesLoaded, setBlockedDatesLoaded] = useState(false);
   const [showBlockModal, setShowBlockModal]    = useState(false);
   const [blockForm, setBlockForm]              = useState({ startDate: '', endDate: '', vehicleId: 'all', note: '' });
+  const [blockError, setBlockError]            = useState('');
+  const [savingBlock, setSavingBlock]          = useState(false);
   const [selectedDay, setSelectedDay]          = useState(null); // for day detail popover
   const [jumpInput, setJumpInput]              = useState('');   // "MM/YYYY" search input
 
-  // Load blocked dates from localStorage once a real user ID is available
-  useEffect(() => {
-    if (!storageKey) return;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      setBlockedDates(saved ? JSON.parse(saved) : []);
-    } catch {
-      setBlockedDates([]);
+  // Derive blocked dates directly from MongoDB vehicle records
+  const blockedDates = useMemo(() => {
+    const list = [];
+    for (const v of vehicles) {
+      for (const bl of v.blockedDates || []) {
+        list.push({
+          id: bl._id,
+          vehicleId: v._id,
+          vehicleName: v.name,
+          startDate: new Date(bl.startDate).toISOString().slice(0, 10),
+          endDate: new Date(bl.endDate).toISOString().slice(0, 10),
+          note: bl.note || 'Maintenance',
+        });
+      }
     }
-    setBlockedDatesLoaded(true);
-  // Re-run only when the storage key (i.e. the user) changes
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
-
-  // Persist blockedDates to localStorage whenever they change — but only after
-  // the initial load has completed so we never overwrite saved data with [].
-  useEffect(() => {
-    if (!storageKey || !blockedDatesLoaded) return;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(blockedDates));
-    } catch {
-      // ignore quota errors
-    }
-  }, [blockedDates, storageKey, blockedDatesLoaded]);
+    return list;
+  }, [vehicles]);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -162,16 +153,46 @@ export default function VendorAvailability() {
 
 
   // ── Block Dates handler ────────────────────────────────────────────────────
-  const handleAddBlock = () => {
+  const handleAddBlock = async () => {
     if (!blockForm.startDate || !blockForm.endDate) return;
-    if (blockForm.endDate < blockForm.startDate) return;
-    setBlockedDates(prev => [...prev, { ...blockForm, id: Date.now() }]);
-    setBlockForm({ startDate: '', endDate: '', vehicleId: 'all', note: '' });
-    setShowBlockModal(false);
+    if (blockForm.endDate < blockForm.startDate) {
+      setBlockError('End date cannot be earlier than start date.');
+      return;
+    }
+
+    const targets = blockForm.vehicleId === 'all'
+      ? activeVehicles.map(v => v._id)
+      : [blockForm.vehicleId];
+
+    if (targets.length === 0) {
+      setBlockError('No approved vehicles available to block.');
+      return;
+    }
+
+    setBlockError('');
+    setSavingBlock(true);
+    try {
+      for (const vid of targets) {
+        await dispatch(
+          addVehicleBlockedDates({
+            vehicleId: vid,
+            startDate: blockForm.startDate,
+            endDate: blockForm.endDate,
+            note: blockForm.note,
+          })
+        ).unwrap();
+      }
+      setBlockForm({ startDate: '', endDate: '', vehicleId: 'all', note: '' });
+      setShowBlockModal(false);
+    } catch (err) {
+      setBlockError(typeof err === 'string' ? err : 'Failed to save blocked dates.');
+    } finally {
+      setSavingBlock(false);
+    }
   };
 
-  const handleRemoveBlock = (id) => {
-    setBlockedDates(prev => prev.filter(b => b.id !== id));
+  const handleRemoveBlock = (block) => {
+    dispatch(removeVehicleBlockedDates({ vehicleId: block.vehicleId, blockId: block.id }));
   };
 
   if (loading && vehicles.length === 0 && bookings.length === 0) {
@@ -331,12 +352,13 @@ export default function VendorAvailability() {
               </h3>
               <div className="space-y-2">
                 {blockedDates.map(bl => (
-                  <div key={bl.id} className="flex items-start justify-between gap-2 p-2.5 rounded-lg bg-[#DC2626]/5 border border-[#DC2626]/15">
+                  <div key={`${bl.vehicleId}-${bl.id}`} className="flex items-start justify-between gap-2 p-2.5 rounded-lg bg-[#DC2626]/5 border border-[#DC2626]/15">
                     <div className="min-w-0">
                       <p className="text-[11px] font-bold text-[#DC2626] truncate">{bl.note || 'Maintenance'}</p>
+                      <p className="text-[10px] font-semibold text-[#666666] truncate">{bl.vehicleName}</p>
                       <p className="text-[10px] text-[#9CA3AF] mt-0.5">{bl.startDate} – {bl.endDate}</p>
                     </div>
-                    <button onClick={() => handleRemoveBlock(bl.id)} className="shrink-0 text-[#DC2626] hover:text-[#B91C1C] transition-colors">
+                    <button onClick={() => handleRemoveBlock(bl)} className="shrink-0 text-[#DC2626] hover:text-[#B91C1C] transition-colors">
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -423,16 +445,22 @@ export default function VendorAvailability() {
                 </div>
               </div>
 
+              {blockError && (
+                <div className="mb-4 p-3 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/20 text-[12px] font-semibold text-[#DC2626]">
+                  {blockError}
+                </div>
+              )}
+
               <div className="flex gap-3 mt-6">
-                <button onClick={() => setShowBlockModal(false)} className="flex-1 py-3 border border-[#ECECEC] rounded-xl text-[12px] font-bold text-[#666666] uppercase tracking-wider hover:bg-[#F5F5F5] transition-colors">
+                <button onClick={() => { setShowBlockModal(false); setBlockError(''); }} className="flex-1 py-3 border border-[#ECECEC] rounded-xl text-[12px] font-bold text-[#666666] uppercase tracking-wider hover:bg-[#F5F5F5] transition-colors">
                   Cancel
                 </button>
                 <button
                   onClick={handleAddBlock}
-                  disabled={!blockForm.startDate || !blockForm.endDate}
+                  disabled={!blockForm.startDate || !blockForm.endDate || savingBlock}
                   className="flex-1 py-3 bg-[#0F0F0F] text-[#C9A75D] rounded-xl text-[12px] font-bold uppercase tracking-wider hover:bg-[#1A1A1A] transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  <Check className="w-4 h-4" /> Confirm Block
+                  <Check className="w-4 h-4" /> {savingBlock ? 'Saving...' : 'Confirm Block'}
                 </button>
               </div>
             </motion.div>
