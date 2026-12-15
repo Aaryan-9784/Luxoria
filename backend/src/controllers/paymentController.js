@@ -44,7 +44,10 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw ApiError.conflict('Payment already completed for this booking');
   }
 
-  const amountInInr = convertUsdToInr(booking.totalAmount);
+  const fullAmountInInr = convertUsdToInr(booking.totalAmount);
+  const maxOrderInr = Math.max(1000, Number(process.env.RAZORPAY_MAX_ORDER_INR || 500000));
+  const amountInInr = Math.min(fullAmountInInr, maxOrderInr);
+  const isPartialAdvance = amountInInr < fullAmountInInr;
 
   const order = await createRazorpayOrder(
     amountInInr,
@@ -68,6 +71,8 @@ export const createOrder = asyncHandler(async (req, res) => {
     key: process.env.RAZORPAY_KEY_ID,
     bookingId: booking.bookingId,
     vehicleName: booking.vehicle.name,
+    isPartialAdvance,
+    fullAmountInr: fullAmountInInr,
   }, 'Order created');
 });
 

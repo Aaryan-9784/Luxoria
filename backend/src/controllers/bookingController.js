@@ -127,7 +127,11 @@ export const createBooking = asyncHandler(async (req, res) => {
       isActive: true,
       $or: [
         { status: { $in: ['confirmed', 'active'] } },
-        { status: 'pending', createdAt: { $gte: fifteenMinutesAgo } },
+        {
+          status: 'pending',
+          user: { $ne: req.user._id },
+          createdAt: { $gte: fifteenMinutesAgo },
+        },
       ],
       startDate: { $lte: queryEndOfDay },
       endDate: { $gte: queryStart },
@@ -138,6 +142,26 @@ export const createBooking = asyncHandler(async (req, res) => {
     if (overlap) {
       throw ApiError.conflict('Vehicle is already booked for the selected dates or turnaround buffer');
     }
+
+    // Supersede any unpaid pending booking by the same user for overlapping dates
+    const supersedeOpts = session ? { session } : {};
+    await Booking.updateMany(
+      {
+        vehicle: vehicleId,
+        user: req.user._id,
+        status: 'pending',
+        isActive: true,
+        startDate: { $lte: queryEndOfDay },
+        endDate: { $gte: queryStart },
+      },
+      {
+        $set: {
+          status: 'cancelled',
+          cancellationReason: 'Superseded by new checkout attempt',
+        },
+      },
+      supersedeOpts
+    );
 
     const createOpts = session ? { session } : {};
     const [createdBooking] = await Booking.create(

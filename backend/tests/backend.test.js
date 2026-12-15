@@ -15,6 +15,7 @@ import emailService from '../src/services/emailService.js';
 import { idempotency } from '../src/middleware/idempotency.js';
 import { processRefundOutbox, expireStaleBookings } from '../src/workers/reconciliationWorker.js';
 import { updateBookingStatus, assignDriver, recordInspection } from '../src/controllers/bookingController.js';
+import { createOrder } from '../src/controllers/paymentController.js';
 import { streamNotifications } from '../src/controllers/notificationController.js';
 import { submitKyc } from '../src/controllers/userController.js';
 import { verifyUserKyc } from '../src/controllers/adminController.js';
@@ -332,5 +333,48 @@ describe('Luxoria Backend Suite', () => {
     Booking.findById = oFind;
     Notification.create = oNotif;
     User.findByIdAndUpdate = oUserUpd;
+  });
+
+  it('Payment Order Cap: Caps $15,000/day high-ticket orders at 500000 INR to avoid Razorpay 400', async () => {
+    const oBookFind = Booking.findById;
+    const oPayFind = Payment.findOne;
+    const oPayCreate = Payment.create;
+    const oOrdCreate = razorpayInstance.orders.create;
+
+    Booking.findById = () => ({
+      populate: async () => ({
+        _id: 'b_high',
+        bookingId: 'LUX-HIGH',
+        user: 'u1',
+        status: 'pending',
+        totalAmount: 15000, // 15000 * 95.22 = 1428300 INR > 500000 INR
+        vehicle: { name: 'Bugatti Mistral' },
+      }),
+    });
+    Payment.findOne = async () => null;
+    Payment.create = async (d) => d;
+    let capturedPaise = 0;
+    razorpayInstance.orders.create = async (opts) => {
+      capturedPaise = opts.amount;
+      return { id: 'order_cap_1', amount: opts.amount, currency: 'INR' };
+    };
+
+    let orderResp;
+    await new Promise((resolve, reject) =>
+      createOrder(
+        { body: { bookingId: 'b_high' }, user: { _id: 'u1' } },
+        { status() { return this; }, json(b) { orderResp = b; resolve(); } },
+        reject
+      )
+    );
+
+    Booking.findById = oBookFind;
+    Payment.findOne = oPayFind;
+    Payment.create = oPayCreate;
+    razorpayInstance.orders.create = oOrdCreate;
+
+    assert.equal(capturedPaise, 500000 * 100);
+    assert.equal(orderResp.data.isPartialAdvance, true);
+    assert.ok(orderResp.data.fullAmountInr > 500000);
   });
 });

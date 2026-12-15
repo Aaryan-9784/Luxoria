@@ -25,6 +25,10 @@ export const createRazorpayOrder = async (amount, currency = 'INR', receipt) => 
     return order;
   } catch (error) {
     console.error('Razorpay order creation error:', error);
+    const gatewayMsg = error?.error?.description || error?.description;
+    if (error?.statusCode === 400 && gatewayMsg) {
+      throw ApiError.badRequest(`Payment gateway error: ${gatewayMsg}`);
+    }
     throw ApiError.internal('Failed to create payment order');
   }
 };
